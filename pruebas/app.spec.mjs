@@ -792,8 +792,13 @@ function nubeFalsa() {
   const salas = new Map();
   const presencias = new Map();
   const miembros = new Map();
+  const avisos = [];
   let n = 0;
   const instalar = async (contexto) => {
+    await contexto.route('https://centngtgakviminnkkva.supabase.co/functions/v1/rumbo-avisos', (route) => {
+      avisos.push(route.request().postDataJSON());
+      return route.fulfill({ json: { enviados: 0 } });
+    });
     await contexto.route('https://centngtgakviminnkkva.supabase.co/rest/v1/rpc/*', (route) => {
       const funcion = route.request().url().split('/').at(-1);
       const p = route.request().postDataJSON();
@@ -849,7 +854,7 @@ function nubeFalsa() {
       ws.onClose(() => { for (const topic of claves.keys()) { salir(topic); salas.get(topic)?.delete(ws); } });
     });
   };
-  return { viajes, miembros, instalar };
+  return { viajes, miembros, avisos, instalar };
 }
 
 test('un viaje compartido se sincroniza solo entre dos móviles', async ({ browser }) => {
@@ -1009,14 +1014,14 @@ test('los lugares que el asistente no pudo situar los sitúa la app al abrir el 
 test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje()], { novedadesVistas: false });
-  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '20'); sessionStorage.setItem('vista', '1'); } });
+  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '21'); sessionStorage.setItem('vista', '1'); } });
   await page.goto('/');
   const ventana = page.getByRole('dialog', { name: /Novedades de Rumbo/ });
   await expect(ventana).toBeVisible();
   // Con una sola versión no hay título por versión, ni restos como «null».
-  await expect(ventana).toContainText('botones ↗');
+  await expect(ventana).toContainText('centro de notificaciones');
   await expect(ventana).not.toContainText('null');
-  await expect(ventana).not.toContainText('papelera durante 7 días');
+  await expect(ventana).not.toContainText('botones ↗');
   await ventana.getByRole('button', { name: 'Entendido' }).click();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Rumbo' })).toBeVisible();
@@ -1024,7 +1029,7 @@ test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) 
   // Desde Ajustes se pueden volver a ver.
   await page.getByRole('button', { name: 'Ajustes' }).click();
   await page.getByRole('button', { name: 'Ver novedades' }).click();
-  await expect(ventana).toContainText('dentro de su etiqueta');
+  await expect(ventana).toContainText('papelera durante 7 días');
 });
 
 test('a quien estrena la app no se le enseñan novedades', async ({ page }) => {
@@ -1206,4 +1211,104 @@ test('se puede ver solo un día y volver a verlos todos', async ({ page }) => {
   await expect(page.locator('.aviso-solo')).toHaveCount(0);
   await expect(page.locator('.parada', { hasText: 'Coliseo' })).toBeVisible();
   await expect(page.locator('.parada', { hasText: 'Vaticano' })).toBeVisible();
+});
+
+// Push de mentira: permiso concedido y una suscripción fija, sin service worker (las pruebas los bloquean).
+async function pushFalso(page, permiso = 'granted') {
+  await page.addInitScript((elegido) => {
+    let actual = 'default';
+    Object.defineProperty(Notification, 'permission', { get: () => actual });
+    Notification.requestPermission = async () => { actual = elegido; return actual; };
+    let suscripcion = null;
+    const pushManager = {
+      getSubscription: async () => suscripcion,
+      subscribe: async () => {
+        suscripcion = {
+          toJSON: () => ({ endpoint: 'https://push.ejemplo/abc', keys: { p256dh: 'clave-p256dh', auth: 'clave-auth' } }),
+          unsubscribe: async () => { suscripcion = null; window.desuscrito = true; return true; },
+        };
+        return suscripcion;
+      },
+    };
+    const registro = { pushManager };
+    Object.defineProperty(navigator.serviceWorker, 'ready', { get: () => Promise.resolve(registro) });
+    navigator.serviceWorker.getRegistration = async () => registro;
+  }, permiso);
+}
+
+test('los avisos se activan y desactivan en Ajustes y guardan la suscripción en la nube', async ({ page }) => {
+  await sinRed(page, { nube: true });
+  await pushFalso(page);
+  const llamadas = [];
+  await page.route('https://centngtgakviminnkkva.supabase.co/rest/v1/rpc/*', (route) => {
+    llamadas.push({ funcion: route.request().url().split('/').at(-1), ...route.request().postDataJSON() });
+    return route.fulfill(route.request().url().endsWith('guardar_suscripcion') ? { json: true } : { status: 204, body: '' });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Ajustes' }).click();
+  const casilla = page.getByLabel('Avisarme cuando otros cambien un viaje compartido');
+  await expect(casilla).not.toBeChecked();
+  await casilla.check();
+  await expect(page.locator('#aviso')).toContainText('Te avisaré cuando cambien tus viajes compartidos');
+  await expect(page.locator('#estado-avisos')).toContainText('Te llega un aviso');
+  const [guardada] = llamadas.filter((l) => l.funcion === 'guardar_suscripcion');
+  expect(guardada).toMatchObject({ p_endpoint: 'https://push.ejemplo/abc', p_p256dh: 'clave-p256dh', p_auth: 'clave-auth' });
+  expect(guardada.p_dispositivo).toMatch(/^[0-9a-f-]{36}$/);
+  expect(guardada.p_clave.length).toBeGreaterThanOrEqual(32);
+
+  await casilla.uncheck();
+  await expect.poll(() => llamadas.filter((l) => l.funcion === 'borrar_suscripcion').length).toBe(1);
+  expect(await page.evaluate(() => window.desuscrito)).toBe(true);
+  expect(await page.evaluate(() => localStorage.getItem('rumbo-avisos'))).toBe('no');
+});
+
+test('sin permiso para avisos, Ajustes explica cómo volver a permitirlos', async ({ page }) => {
+  await sinRed(page);
+  await pushFalso(page, 'denied');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Ajustes' }).click();
+  await page.getByLabel('Avisarme cuando otros cambien un viaje compartido').click();
+  await expect(page.locator('#estado-avisos')).toContainText('Has bloqueado los avisos de Rumbo');
+  await expect(page.getByLabel('Avisarme cuando otros cambien un viaje compartido')).toBeDisabled();
+});
+
+test('en el iPhone sin instalar, Ajustes dice que los avisos necesitan la app instalada', async ({ browser }) => {
+  const contexto = await browser.newContext({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+  const page = await contexto.newPage();
+  await sinRed(page);
+  await page.addInitScript(() => { delete window.PushManager; });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Ajustes' }).click();
+  await expect(page.locator('#estado-avisos')).toContainText('Añadir a pantalla de inicio');
+  await expect(page.getByLabel('Avisarme cuando otros cambien un viaje compartido')).toBeDisabled();
+  await contexto.close();
+});
+
+test('tras cambiar un viaje compartido se pide avisar a los demás, una vez por tanda de cambios', async ({ browser }) => {
+  const falsa = nubeFalsa();
+  const contexto = await browser.newContext();
+  await falsa.instalar(contexto);
+  const page = await contexto.newPage();
+  await sinRed(page, { nube: true });
+  await pushFalso(page);
+  page.on('dialog', (d) => d.accept());
+  falsa.viajes.set('compartido1', { datos: { ...viaje({ id: undefined }), lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1)] }, version: 1 });
+  await page.goto('/#v=compartido1');
+  await expect(page.getByRole('heading', { name: 'Roma' })).toBeVisible();
+  // Al recibir el primer viaje compartido, se ofrecen los avisos una vez.
+  await expect(page.getByRole('button', { name: '🔔 Activar avisos' })).toBeVisible({ timeout: 8000 });
+
+  await page.getByRole('button', { name: 'Quitar Coliseo' }).click();
+  await expect.poll(() => falsa.viajes.get('compartido1').version, { timeout: 10000 }).toBe(2);
+  // Mientras se sigue usando la app no se avisa todavía; al salir de ella, sí, y solo una vez.
+  expect(falsa.avisos).toEqual([]);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(() => falsa.avisos.length).toBe(1);
+  expect(falsa.avisos[0].viaje).toBe('compartido1');
+  expect(falsa.avisos[0].dispositivo).toMatch(/^[0-9a-f-]{36}$/);
+  await contexto.close();
 });

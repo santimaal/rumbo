@@ -1,4 +1,4 @@
-const CACHE = 'rumbo-21';
+const CACHE = 'rumbo-22';
 const MAPLIBRE = 'https://unpkg.com/maplibre-gl@5.24.1/dist/';
 const QR = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
 const ARCHIVOS = ['./', 'estilo.css', 'app.js', 'logica.js', 'fuentes.js', 'novedades.js', 'manifest.webmanifest', 'icono-180.png', `${MAPLIBRE}maplibre-gl.js`, `${MAPLIBRE}maplibre-gl.css`];
@@ -41,4 +41,32 @@ self.addEventListener('fetch', (e) => {
     if (r.ok) await caches.open(CACHE).then((c) => c.put(e.request, r.clone()));
     return r;
   }).catch(async () => (await caches.match(e.request, { ignoreSearch: true })) ?? Response.error()));
+});
+
+// Avisos de cambios en viajes compartidos (los envía la función rumbo-avisos). Cada viaje tiene uno solo:
+// el nuevo sustituye al anterior. Al tocarlo se abre el viaje.
+self.addEventListener('push', (e) => {
+  let aviso = {};
+  try {
+    aviso = e.data?.json() ?? {};
+  } catch { /* sin datos legibles: aviso genérico */ }
+  e.waitUntil(self.registration.showNotification(aviso.titulo || 'Rumbo', {
+    body: aviso.texto || 'Han cambiado un viaje compartido.',
+    icon: 'icono-512.png',
+    badge: 'icono-180.png',
+    tag: aviso.viaje ? `viaje-${aviso.viaje}` : 'rumbo',
+    data: { viaje: aviso.viaje },
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const { viaje } = e.notification.data ?? {};
+  const url = new URL(viaje ? `./#v=${viaje}` : './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (ventanas) => {
+    const ventana = ventanas.find((v) => v.url.startsWith(self.registration.scope));
+    if (!ventana) return self.clients.openWindow(url);
+    await ventana.focus();
+    return ventana.navigate(url).catch(() => ventana.postMessage({ abrir: viaje }));
+  }));
 });

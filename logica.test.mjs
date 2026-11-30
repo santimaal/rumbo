@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe } from './logica.js';
+import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, textoAviso, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe } from './logica.js';
 
 assert.deepEqual(
   extraerLugares('Lo mejor de Roma 😍\n📍 Trattoria Da Enzo - la mejor pasta\n📍Panteón 📍 Coliseo (reserva!)\n#roma #viajes'),
@@ -241,6 +241,9 @@ assert.deepEqual(orden.lugares.map((l) => l.id), ['c', 'b', 'a', 'x']);
 assert.equal(fusionar(null, miaV, suyaV), miaV);
 assert.equal(resumenCambios(comun, suyaV), 'ha quitado 1 lugar y ha añadido 1 consejo');
 assert.equal(resumenCambios(comun, { ...comun, nombre: 'Otro' }), 'ha cambiado el viaje');
+// La notificación de un cambio en un viaje compartido.
+assert.deepEqual(textoAviso(comun, { ...suyaV, nombre: 'Roma', editadoPor: 'Marta' }), { titulo: 'Roma', texto: 'Marta ha quitado 1 lugar y ha añadido 1 consejo.' });
+assert.deepEqual(textoAviso(null, { nombre: '', editadoPor: '' }), { titulo: 'Rumbo', texto: 'Alguien ha cambiado el viaje.' });
 }
 
 // La versión de la caché y la de las novedades van juntas: si no, no sale el aviso de actualización o sale mal.

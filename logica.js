@@ -808,6 +808,15 @@ export function resumenCambios(antes, despues) {
   return partes.length === 1 ? partes[0] : `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}`;
 }
 
+/** Lo que dice la notificación del centro de notificaciones cuando otro cambia un viaje compartido. */
+export function textoAviso(antes, ahora) {
+  const quien = String(ahora?.editadoPor ?? '').trim().slice(0, 40) || 'Alguien';
+  return {
+    titulo: String(ahora?.nombre ?? '').trim().slice(0, 80) || 'Rumbo',
+    texto: `${quien} ${antes ? resumenCambios(antes, ahora) : 'ha cambiado el viaje'}.`,
+  };
+}
+
 const rad = Math.PI / 180;
 /**
  * Momento de la puesta de sol de un día en un sitio (fórmula de la NOAA simplificada, con un minuto o dos de error).

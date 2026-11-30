@@ -32,6 +32,13 @@ const avisarMoviles = (id) => fetch(`${SUPABASE}/realtime/v1/api/broadcast`, {
   body: JSON.stringify({ messages: [{ topic: `viaje-${id}`, event: 'cambio', payload: {}, private: false }] }),
 }).catch(() => {});
 
+// Y los demás, con un aviso en su centro de notificaciones (función rumbo-avisos).
+const avisarNotificaciones = (id) => fetch(`${SUPABASE}/functions/v1/rumbo-avisos`, {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ viaje: id }),
+}).catch(() => {});
+
 /** Ciudad, región o país, como el buscador de la app: el primero del país indicado tras la coma, o el más poblado. */
 async function buscarDestino(texto) {
   const [nombre, ...resto] = texto.split(',');
@@ -235,7 +242,7 @@ const ACCIONES = {
       };
       const guardada = await rpc('guardar_viaje', { p_id: codigo, p_datos: datosNube(nuevo), p_version: version });
       if (guardada !== null) {
-        await avisarMoviles(codigo);
+        await Promise.all([avisarMoviles(codigo), avisarNotificaciones(codigo)]);
         return [
           `Añadido a «${v.nombre}»: ${[cuantos(lugares.length + porSituar.length, 'lugar', 'lugares'), cuantos(consejos.length, 'consejo', 'consejos'),
             tareas.length ? cuantos(tareas.length, 'pendiente', 'pendientes') : '', probar.length ? cuantos(probar.length, 'plato para probar', 'platos para probar') : '',

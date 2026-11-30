@@ -418,7 +418,31 @@ export const nube = {
   unirse: (id) => rpc('unirse_viaje', { p_id: id, p_dispositivo: DISPOSITIVO }),
   /** Este móvil deja el viaje; si era el último que lo tenía, se borra de la nube. Devuelve true si se borró. */
   dejar: (id) => rpc('dejar_viaje', { p_id: id, p_dispositivo: DISPOSITIVO }),
+  /** Guarda la suscripción a avisos de este móvil. Devuelve false si otra clave ya la tenía. */
+  suscribir: ({ endpoint, keys }) => rpc('guardar_suscripcion', {
+    p_dispositivo: DISPOSITIVO, p_clave: claveAvisos(), p_endpoint: endpoint, p_p256dh: keys.p256dh, p_auth: keys.auth,
+  }),
+  desuscribir: () => rpc('borrar_suscripcion', { p_dispositivo: DISPOSITIVO, p_clave: claveAvisos() }),
 };
+
+// Avisos en el centro de notificaciones (Web Push). La clave pública VAPID va en la app; la privada, en la función rumbo-avisos.
+export const VAPID_PUBLICA = 'BIxQlDK-8eCfPXwbui2MSoKBUNLzgt11L0EHbR5sKjagJ4gnc4ImBuCXyPj0wVkHz5Xr3T_D8KJ2gFbC_tsCnYk';
+// Solo este móvil la conoce: hace falta para cambiar o quitar su suscripción.
+function claveAvisos() {
+  let clave = localStorage.getItem('rumbo-clave-avisos');
+  if (!clave) localStorage.setItem('rumbo-clave-avisos', (clave = crypto.randomUUID() + crypto.randomUUID()));
+  return clave;
+}
+
+/** Pide a la función rumbo-avisos que avise a los demás móviles de que este ha cambiado el viaje. */
+export function avisarNotificaciones(id) {
+  fetch(`${SUPABASE}/functions/v1/rumbo-avisos`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ viaje: id, dispositivo: DISPOSITIVO }),
+    keepalive: true,
+  }).catch(() => {});
+}
 
 // Avisos al instante entre móviles con Supabase Realtime: un canal por viaje, por WebSocket y sin librerías.
 const canales = new Map();

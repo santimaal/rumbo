@@ -2,6 +2,13 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 22,
+    cosas: [
+      '🔔 Avisos en el centro de notificaciones cuando alguien añade, quita o cambia algo en un viaje que compartís. Se activan en Ajustes → Notificaciones; al tocar el aviso se abre el viaje.',
+      '📲 En el iPhone, los avisos llegan a la app instalada en la pantalla de inicio.',
+    ],
+  },
+  {
     version: 21,
     cosas: ['Arreglado: en «Qué ver», los botones ↗ de las fotos ya no se ponen encima de los botones de abajo.'],
   },

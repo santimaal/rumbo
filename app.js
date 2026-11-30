@@ -6,7 +6,7 @@ import {
   atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe,
 } from './logica.js';
 import {
-  IDIOMA, buscarCiudades, buscarLugar, buscarFoto, buscarIdeas, buscarVuelo, calcularLlegada, recomendar, estiloMapa, rutaReal, rutaPublica, guardarSinConexion, CACHE_MAPAS, buscarHorarios, prevision, buscarComida, nube, escucharViaje, avisarCambio, estarEn, husoDe, cambiosDelEuro,
+  IDIOMA, buscarCiudades, buscarLugar, buscarFoto, buscarIdeas, buscarVuelo, calcularLlegada, recomendar, estiloMapa, rutaReal, rutaPublica, guardarSinConexion, CACHE_MAPAS, buscarHorarios, prevision, buscarComida, nube, escucharViaje, avisarCambio, estarEn, VAPID_PUBLICA, avisarNotificaciones, husoDe, cambiosDelEuro,
 } from './fuentes.js';
 import { NOVEDADES } from './novedades.js';
 
@@ -129,12 +129,30 @@ async function subir(id) {
     persistir();
     ponerEstado(v, 'al-dia');
     avisarCambio(v.nube.id);
+    programarAviso(v.nube.id);
   } catch {
     ponerEstado(v, 'sin-conexion');
   } finally {
     subiendo.delete(id);
   }
 }
+
+// Los demás reciben un solo aviso por tanda de cambios: sale cuando se lleva un rato sin cambiar nada
+// o al salir de la app, que en el móvil puede cerrarse en segundo plano.
+const avisosPendientes = new Map();
+function programarAviso(codigo) {
+  clearTimeout(avisosPendientes.get(codigo));
+  avisosPendientes.set(codigo, setTimeout(() => enviarAviso(codigo), 45000));
+}
+function enviarAviso(codigo) {
+  clearTimeout(avisosPendientes.get(codigo));
+  avisosPendientes.delete(codigo);
+  avisarNotificaciones(codigo);
+}
+addEventListener('pagehide', () => { for (const codigo of [...avisosPendientes.keys()]) enviarAviso(codigo); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') for (const codigo of [...avisosPendientes.keys()]) enviarAviso(codigo);
+});
 
 /** Trae la versión de la nube si es más nueva, junta lo que haya aquí sin subir y avisa de quién cambió qué. */
 async function bajar(id) {
@@ -2139,6 +2157,8 @@ function abrirAjustes() {
   navigator.storage?.estimate?.().then(({ usage }) => {
     if (usage) $('espacio-descargas').textContent = `Rumbo ocupa ${(usage / 1e6).toLocaleString(IDIOMA, { maximumFractionDigits: 0 })} MB en este dispositivo.`;
   });
+  pintarAvisos();
+  $('avisos').onchange = (e) => cambiarAvisos(e.target.checked);
   $('importar').onclick = () => { $('dlg-ajustes').close(); $('archivo').click(); };
   $('buscar-version').onclick = () => { $('dlg-ajustes').close(); buscarVersion(); };
   $('ver-novedades').onclick = () => { $('dlg-ajustes').close(); abrirNovedades(NOVEDADES.slice(0, 3)); };
@@ -2213,6 +2233,77 @@ async function buscarVersion() {
   if (!registro.installing && !registro.waiting) avisar('Ya tienes la última versión.');
 }
 
+// ===== Avisos en el centro de notificaciones
+const CLAVE_AVISOS = 'rumbo-avisos';
+const esIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent);
+const puedeAvisar = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const avisosActivos = () => localStorage.getItem(CLAVE_AVISOS) === 'si' && puedeAvisar() && Notification.permission === 'granted';
+
+/** Pone en Ajustes si los avisos están activos y, si no se puede, por qué. */
+function pintarAvisos() {
+  const casilla = $('avisos');
+  let motivo = '';
+  if (!puedeAvisar()) {
+    motivo = esIOS() && !instalada()
+      ? 'En el iPhone, los avisos solo llegan a la app instalada: en Safari, Compartir → «Añadir a pantalla de inicio», y actívalos desde allí.'
+      : 'Este navegador no permite avisos.';
+  } else if (Notification.permission === 'denied') {
+    motivo = 'Has bloqueado los avisos de Rumbo. Vuelve a permitirlos en los ajustes de notificaciones del dispositivo.';
+  }
+  casilla.disabled = Boolean(motivo);
+  casilla.checked = !motivo && avisosActivos();
+  $('estado-avisos').textContent = motivo || (casilla.checked ? 'Te llega un aviso cuando alguien añade, quita o cambia algo en un viaje que compartís.' : '');
+}
+
+const bytesDeBase64 = (b64) => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+/** Suscribe este móvil a los avisos y guarda la suscripción en la nube. */
+async function suscribirAvisos() {
+  const registro = await navigator.serviceWorker.ready;
+  const suscripcion = await registro.pushManager.getSubscription()
+    ?? await registro.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytesDeBase64(VAPID_PUBLICA) });
+  if (await nube.suscribir(suscripcion.toJSON()) === false) throw new Error('suscripción ajena');
+}
+
+async function cambiarAvisos(activar) {
+  if (activar) {
+    // El permiso se pide lo primero, aún dentro del toque: el iPhone no lo pregunta si no.
+    const permiso = await Notification.requestPermission();
+    if (permiso !== 'granted') {
+      localStorage.setItem(CLAVE_AVISOS, 'no');
+      pintarAvisos();
+      if (permiso === 'default') avisar('Sin permiso no puedo enviarte avisos.');
+      return;
+    }
+    try {
+      await suscribirAvisos();
+      localStorage.setItem(CLAVE_AVISOS, 'si');
+      avisar('🔔 Te avisaré cuando cambien tus viajes compartidos.');
+    } catch {
+      localStorage.setItem(CLAVE_AVISOS, 'no');
+      avisar('No se pudieron activar los avisos. Revisa la conexión y prueba otra vez.');
+    }
+  } else {
+    localStorage.setItem(CLAVE_AVISOS, 'no');
+    const registro = await navigator.serviceWorker.getRegistration().catch(() => null);
+    await (await registro?.pushManager.getSubscription())?.unsubscribe().catch(() => {});
+    nube.desuscribir().catch(() => {});
+  }
+  pintarAvisos();
+}
+
+/** La primera vez que se comparte un viaje, propone los avisos (una sola vez y si se pueden activar). */
+function ofrecerAvisos() {
+  if (localStorage.getItem(CLAVE_AVISOS) || !puedeAvisar() || Notification.permission !== 'default') return;
+  localStorage.setItem(CLAVE_AVISOS, 'no');
+  avisar('¿Te aviso cuando cambien este viaje?', { texto: '🔔 Activar avisos', hacer: () => cambiarAvisos(true) });
+}
+
+/** Al abrir la app se renueva la suscripción: el servicio de avisos la cambia de vez en cuando. */
+function renovarAvisos() {
+  if (avisosActivos()) suscribirAvisos().catch(() => {});
+}
+
 async function versionActual() {
   const claves = (await caches?.keys().catch(() => [])) ?? [];
   return claves.filter((c) => c.startsWith('rumbo-')).map((c) => Number(c.slice(6))).sort((a, b) => b - a)[0];
@@ -2233,6 +2324,7 @@ async function enlaceCompartido(v) {
     escuchar(v);
     apuntarme(v);
     pintar();
+    ofrecerAvisos();
   }
   return `${location.origin}${location.pathname}#v=${v.nube.id}`;
 }
@@ -2415,6 +2507,7 @@ async function recibirCompartido(codigo) {
   escuchar(v);
   apuntarme(v);
   avisar('Viaje compartido añadido.');
+  setTimeout(ofrecerAvisos, 5000);
 }
 
 /** Lista de opciones en una hoja; devuelve el valor elegido o null si se cancela. */
@@ -2546,3 +2639,6 @@ vigilarVersiones();
 iniciarNube();
 limpiarPapelera();
 enseñarNovedades();
+renovarAvisos();
+// Al tocar un aviso con Rumbo ya abierto, el service worker pide abrir ese viaje.
+navigator.serviceWorker?.addEventListener('message', (e) => { if (/^[a-z0-9]{8,40}$/.test(e.data?.abrir ?? '')) recibirCompartido(e.data.abrir); });
