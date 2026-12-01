@@ -2,6 +2,13 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 23,
+    cosas: [
+      '🔔 Los avisos explican qué ha cambiado: el nombre nuevo del viaje, la fecha, el vuelo, el hotel, qué lugares y en qué día, o el texto de la nota.',
+      'Al entrar, la app te pregunta si quieres avisos; si dices «Ahora no», puedes activarlos luego en Ajustes → Avisos.',
+    ],
+  },
+  {
     version: 22,
     cosas: [
       '🔔 Avisos en el centro de notificaciones: si alguien cambia un viaje compartido te llega, por ejemplo, «Marta ha añadido «Sephora» al día 1», aunque no tengas la app abierta.',

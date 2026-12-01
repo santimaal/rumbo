@@ -405,29 +405,42 @@ assert.equal(hora(24 * 60 + 5), '00:05');
   assert.ok(t.length < 1500, String(t.length));
   assert.deepEqual(teselasDe([]), []);
 }
-// Texto de los avisos de cambios en un viaje compartido.
+// Texto de los avisos de cambios en un viaje compartido: tiene que decir qué ha pasado exactamente.
 {
   const base = {
-    nombre: 'Praga', destino: 'Praga', dias: 4, editadoPor: 'Santi', nota: '', notasDia: {},
-    lugares: [{ id: 'a', nombre: 'Karlův most', dia: 1 }, { id: 'b', nombre: 'Petřín', dia: 2 }],
+    nombre: 'Praga', destino: 'Praga, Chequia', dias: 4, fecha: '2026-12-10', editadoPor: 'Santi', nota: '', notasDia: {},
+    ida: { numero: 'FR1', salida: '08:00', llegada: '11:40' }, vuelta: null,
+    hoteles: [{ nombre: 'Bila Labut', desde: 1, checkin: '14:00' }],
+    lugares: [{ id: 'a', nombre: 'Karlův most', dia: 1, tipo: 'monumento' }, { id: 'b', nombre: 'Petřín', dia: 2, tipo: 'mirador' }, { id: 'c', nombre: 'Lennon', dia: 2, tipo: 'otro' }],
     consejos: [], tareas: [{ id: 't', texto: 'Reservar el barco', hecha: false }], probar: [{ id: 'p', nombre: 'Trdelník', probado: false }],
   };
   const con = (cambios) => ({ ...structuredClone(base), editadoPor: 'Marta', ...cambios });
-  assert.equal(describirCambio(base, con({ lugares: [...base.lugares, { id: 'c', nombre: 'Sephora', dia: 1 }] })), 'Marta ha añadido «Sephora» al día 1');
-  assert.equal(describirCambio(base, con({ lugares: [base.lugares[0]] })), 'Marta ha quitado «Petřín»');
-  assert.equal(describirCambio(base, con({ lugares: [base.lugares[0], { ...base.lugares[1], dia: 0 }] })), 'Marta ha movido «Petřín» a «Sin día»');
-  assert.equal(describirCambio(base, con({ lugares: [base.lugares[1], base.lugares[0]] })), 'Marta ha reordenado el itinerario');
-  assert.equal(describirCambio(base, con({ tareas: [{ ...base.tareas[0], hecha: true }] })), 'Marta ha tachado «Reservar el barco»');
-  assert.equal(describirCambio(base, con({ probar: [{ ...base.probar[0], probado: true }] })), 'Marta ha probado «Trdelník»');
-  assert.equal(describirCambio(base, con({ consejos: [{ id: 'k', texto: 'Llevar coronas en efectivo' }] })), 'Marta ha añadido un consejo: «Llevar coronas en efectivo»');
-  assert.equal(describirCambio(base, con({ notasDia: { 2: 'Subir en funicular' } })), 'Marta ha cambiado la nota del día 2');
-  assert.equal(
-    describirCambio(base, con({ lugares: [...base.lugares, { id: 'c', nombre: 'Sephora', dia: 1 }, { id: 'd', nombre: 'Lego', dia: 3 }], nota: 'x', fecha: '2026-12-10' })),
-    'Marta ha añadido 2 lugares, ha cambiado la nota del viaje y una cosa más');
-  // Lo que es de cada móvil o solo quién editó no avisa.
-  assert.equal(describirCambio(base, con({})), null);
+  const lugares = (...extra) => [...base.lugares, ...extra];
+  const d = (cambios) => describirCambio(base, con(cambios));
+  assert.equal(d({ nombre: 'Primer viaje de novios' }), 'Marta ha cambiado el nombre del viaje de «Praga» a «Primer viaje de novios»');
+  assert.equal(d({ fecha: '2026-12-12' }), 'Marta ha cambiado el primer día al 12 de diciembre');
+  assert.equal(d({ dias: 5 }), 'Marta ha cambiado el viaje a 5 días');
+  assert.equal(d({ movilidad: 'publico' }), 'Marta ha elegido moverse en transporte público');
+  assert.equal(d({ vuelta: { numero: 'FR2', salida: '06:50' } }), 'Marta ha cambiado el vuelo de vuelta (FR2, sale a las 06:50)');
+  assert.equal(d({ hoteles: [...base.hoteles, { nombre: 'Ramada Airport', desde: 4 }] }), 'Marta ha añadido el hotel «Ramada Airport» desde el día 4');
+  assert.equal(d({ hoteles: [{ ...base.hoteles[0], checkin: '15:00' }] }), 'Marta ha cambiado los datos del hotel «Bila Labut»');
+  assert.equal(d({ lugares: lugares({ id: 'x', nombre: 'Sephora', dia: 1 }) }), 'Marta ha añadido «Sephora» al día 1');
+  assert.equal(d({ lugares: lugares({ id: 'x', nombre: 'Sephora', dia: 1 }, { id: 'y', nombre: 'Lego', dia: 1 }) }), 'Marta ha añadido «Sephora» y «Lego» al día 1');
+  assert.equal(d({ lugares: [base.lugares[0]] }), 'Marta ha quitado «Petřín» y «Lennon»');
+  assert.equal(d({ lugares: [base.lugares[0], { ...base.lugares[1], dia: 0 }, base.lugares[2]] }), 'Marta ha movido «Petřín» a «Sin día»');
+  assert.equal(d({ lugares: [base.lugares[0], base.lugares[2], base.lugares[1]] }), 'Marta ha cambiado el orden del día 2');
+  assert.equal(d({ lugares: [{ ...base.lugares[0], nota: 'Ir al amanecer' }, base.lugares[1], base.lugares[2]] }), 'Marta ha cambiado la nota de «Karlův most»: «Ir al amanecer»');
+  assert.equal(d({ lugares: [{ ...base.lugares[0], estancia: 90 }, base.lugares[1], base.lugares[2]] }), 'Marta ha puesto 1 h 30 en «Karlův most»');
+  assert.equal(d({ nota: 'Llevar adaptador' }), 'Marta ha cambiado la nota del viaje: «Llevar adaptador»');
+  assert.equal(d({ notasDia: { 2: 'Subir en funicular' } }), 'Marta ha cambiado la nota del día 2: «Subir en funicular»');
+  assert.equal(d({ tareas: [{ ...base.tareas[0], hecha: true }] }), 'Marta ha tachado «Reservar el barco»');
+  assert.equal(d({ probar: [{ ...base.probar[0], probado: true }] }), 'Marta ha probado «Trdelník»');
+  assert.equal(d({ probar: [...base.probar, { id: 'q', nombre: 'Svíčková' }] }), 'Marta ha añadido «Svíčková» para probar');
+  assert.equal(d({ consejos: [{ id: 'k', texto: 'Llevar coronas en efectivo' }] }), 'Marta ha añadido un consejo: «Llevar coronas en efectivo»');
+  assert.equal(d({ nombre: 'Novios', nota: 'x', fecha: '2026-12-11' }), 'Marta ha cambiado el nombre del viaje de «Praga» a «Novios», ha cambiado el primer día al 11 de diciembre y una cosa más');
+  // Lo que no cambia nada visible no avisa; sin la versión anterior, un aviso genérico.
+  assert.equal(d({}), null);
+  assert.equal(d({ notasDia: {}, consejos: null }), null);
   assert.equal(describirCambio(null, con({})), 'Marta ha cambiado el viaje');
-  // Campos vacíos que antes no estaban no cuentan como cambio.
-  assert.equal(describirCambio(base, con({ ida: null, vuelta: null, hoteles: [], fecha: '', notasDia: {} })), null);
-  assert.equal(describirCambio(base, { ...con({ lugares: [base.lugares[0]] }), editadoPor: '' }), 'Alguien ha quitado «Petřín»');
+  assert.equal(describirCambio(base, { ...con({ lugares: [base.lugares[0], base.lugares[1]] }), editadoPor: '' }), 'Alguien ha quitado «Lennon»');
 }

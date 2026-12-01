@@ -234,19 +234,37 @@ async function estadoAvisos() {
   return (await registro?.pushManager.getSubscription()) ? 'activos' : 'apagados';
 }
 
-/** Al abrir la app, si los avisos estaban activados, renueva la suscripción (el servicio la cambia de vez en cuando). */
+/**
+ * Al abrir la app, con el permiso ya dado, se suscribe o renueva la suscripción (el servicio la cambia de vez en
+ * cuando), sin preguntar nada.
+ */
 async function renovarAvisos() {
-  if (avisosPosibles() && Notification.permission === 'granted' && localStorage.getItem(CLAVE_AVISOS)) suscribirAvisos().catch(() => {});
+  if (avisosPosibles() && Notification.permission === 'granted') suscribirAvisos().catch(() => {});
 }
 
-/** En un viaje compartido, la propuesta de recibir avisos mientras no se hayan activado ni rechazado. */
-function ofrecerAvisos(v) {
-  if (!v.nube || !avisosPosibles() || Notification.permission !== 'default' || localStorage.getItem(CLAVE_SIN_AVISOS)) return null;
-  return el('div', { className: 'aviso-solo' },
-    el('span', { textContent: '🔔 ¿Te aviso cuando cambien algo?' }),
-    el('span', { className: 'fila' },
-      boton('Sí', async () => { await activarAvisos(); pintar(); }, 'texto'),
-      boton('No', () => { localStorage.setItem(CLAVE_SIN_AVISOS, '1'); pintar(); }, 'texto')));
+/**
+ * Si hay algún viaje compartido y aún no se ha dicho ni sí ni no a los avisos, lo pregunta. Si se responde «Ahora no»
+ * no vuelve a preguntar: queda Ajustes → Avisos. Espera a que se cierre la hoja de novedades, si está abierta.
+ */
+function preguntarAvisos() {
+  if (!viajes.some((v) => v.nube) || !avisosPosibles() || Notification.permission !== 'default' || localStorage.getItem(CLAVE_SIN_AVISOS)) return;
+  const dlg = $('dlg-avisos');
+  if (dlg.open) return;
+  if ($('dlg-novedades').open) {
+    $('dlg-novedades').addEventListener('close', preguntarAvisos, { once: true });
+    return;
+  }
+  // El permiso se pide en el mismo toque del botón: si no, el iPhone no enseña la pregunta del sistema.
+  $('avisos-si').onclick = async () => {
+    dlg.close();
+    await activarAvisos();
+  };
+  $('avisos-no').onclick = () => {
+    localStorage.setItem(CLAVE_SIN_AVISOS, '1');
+    dlg.close();
+    avisar('Vale. Si cambias de idea, los tienes en Ajustes → Avisos.');
+  };
+  dlg.showModal();
 }
 
 /** El viaje ya no está en la nube (lo borraron todos los demás o llevaba un año sin usarse): queda como copia propia. */
@@ -553,7 +571,6 @@ function pintarViaje(v) {
       ].filter(Boolean).join(' · ') || 'vacío' }),
       el('span', { ariaHidden: 'true', textContent: '›' })),
     tarjetaHoy(v),
-    ofrecerAvisos(v),
     botonCambio(v),
     botonSinConexion(v),
     avisoSolo(v),
@@ -2348,6 +2365,7 @@ async function enlaceCompartido(v) {
     escuchar(v);
     apuntarme(v);
     pintar();
+    $('dlg-compartir').addEventListener('close', preguntarAvisos, { once: true });
   }
   return `${location.origin}${location.pathname}#v=${v.nube.id}`;
 }
@@ -2530,6 +2548,7 @@ async function recibirCompartido(codigo) {
   escuchar(v);
   apuntarme(v);
   avisar('Viaje compartido añadido.');
+  setTimeout(preguntarAvisos, 800);
 }
 
 /** Lista de opciones en una hoja; devuelve el valor elegido o null si se cancela. */
@@ -2661,6 +2680,7 @@ vigilarVersiones();
 iniciarNube();
 limpiarPapelera();
 renovarAvisos();
+setTimeout(preguntarAvisos, 1200);
 // Al tocar un aviso con la app ya abierta, el service worker pide abrir ese viaje.
 navigator.serviceWorker?.addEventListener('message', (e) => {
   if (/^[a-z0-9]{8,40}$/.test(e.data?.abrir ?? '')) recibirCompartido(e.data.abrir);

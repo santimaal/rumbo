@@ -10,7 +10,9 @@ const ROMA = { lat: 41.89, lon: 12.49, radio: 15, pais: '' };
 const viaje = (extra) => ({ id: 'roma', nombre: 'Roma', destino: 'Roma, Italia', pais: 'IT', zona: ROMA, dias: 2, lugares: [], hoteles: [], ...extra });
 
 // Los servicios de fuera responden con datos fijos para que las pruebas no dependan de la red.
-async function sinRed(page, { horarios = [], nube = false } = {}) {
+async function sinRed(page, { horarios = [], nube = false, avisos = false } = {}) {
+  // La pregunta de los avisos al entrar solo sale en la prueba que la mira.
+  if (!avisos) await page.addInitScript(() => localStorage.setItem('rumbo-avisos-no', '1'));
   await page.route(/^https?:\/\/(?!localhost)/, (route) => {
     const url = new URL(route.request().url());
     // Con una nube falsa instalada en el contexto, Supabase la atiende ella.
@@ -446,7 +448,7 @@ test('tras cambiar un viaje compartido se pide avisar a los demás, y se ofrece 
   const a = await movilA.newPage();
   const b = await movilB.newPage();
   await sinRed(a, { nube: true });
-  await sinRed(b, { nube: true });
+  await sinRed(b, { nube: true, avisos: true });
   a.on('dialog', (d) => d.accept());
   b.on('dialog', (d) => d.accept());
   await a.addInitScript(() => { navigator.share = async ({ url }) => { window.compartido = url; }; });
@@ -460,13 +462,17 @@ test('tras cambiar un viaje compartido se pide avisar a los demás, y se ofrece 
   await b.goto(url);
   await expect(b.getByText(/☁️ compartido/)).toBeVisible();
 
-  // En un viaje compartido se ofrece recibir avisos; «No» no vuelve a preguntar.
-  const oferta = b.getByText('🔔 ¿Te aviso cuando cambien algo?');
-  if (await b.evaluate(() => Notification.permission) === 'default') {
-    await expect(oferta).toBeVisible();
-    await b.getByRole('button', { name: 'No', exact: true }).click();
-  }
-  await expect(oferta).toHaveCount(0);
+  // Con un viaje compartido, la app pregunta por los avisos; con «Ahora no» no vuelve a preguntar al entrar.
+  expect(await b.evaluate(() => Notification.permission)).toBe('default');
+  const pregunta = b.getByRole('dialog', { name: /¿Te aviso de los cambios\?/ });
+  await expect(pregunta).toBeVisible();
+  await pregunta.getByRole('button', { name: 'Ahora no' }).click();
+  await expect(b.getByText('Si cambias de idea, los tienes en Ajustes → Avisos.')).toBeVisible();
+  await b.reload();
+  await expect(b.getByRole('heading', { name: 'Rumbo' })).toBeVisible();
+  await b.waitForTimeout(1600);
+  await expect(pregunta).toBeHidden();
+  await b.getByText('Roma', { exact: true }).click();
 
   // B cambia algo y, al salir de la app, se pide el aviso para los demás.
   const antes = falsa.avisos.length;
@@ -1067,14 +1073,14 @@ test('los lugares que el asistente no pudo situar los sitúa la app al abrir el 
 test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje()], { novedadesVistas: false });
-  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '21'); sessionStorage.setItem('vista', '1'); } });
+  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '22'); sessionStorage.setItem('vista', '1'); } });
   await page.goto('/');
   const ventana = page.getByRole('dialog', { name: /Novedades de Rumbo/ });
   await expect(ventana).toBeVisible();
   // Con una sola versión no hay título por versión, ni restos como «null».
-  await expect(ventana).toContainText('centro de notificaciones');
+  await expect(ventana).toContainText('explican qué ha cambiado');
   await expect(ventana).not.toContainText('null');
-  await expect(ventana).not.toContainText('botones ↗');
+  await expect(ventana).not.toContainText('Marta ha añadido «Sephora» al día 1», aunque');
   await ventana.getByRole('button', { name: 'Entendido' }).click();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Rumbo' })).toBeVisible();
@@ -1082,7 +1088,7 @@ test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) 
   // Desde Ajustes se pueden volver a ver.
   await page.getByRole('button', { name: 'Ajustes' }).click();
   await page.getByRole('button', { name: 'Ver novedades' }).click();
-  await expect(ventana).toContainText('papelera durante 7 días');
+  await expect(ventana).toContainText('botones ↗');
 });
 
 test('a quien estrena la app no se le enseñan novedades', async ({ page }) => {
