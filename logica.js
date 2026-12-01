@@ -243,8 +243,18 @@ export function ordenarDias(v, { puesta = () => null } = {}) {
  * Asigna día y orden a los lugares: por hoteles, por las horas que ocupa cada visita y las libres de cada día,
  * evitando los días que cierran, y con los sitios de comer a su hora. `puesta(dia)` da la hora local de la puesta
  * de sol de cada día, si se sabe, para llevar los miradores al atardecer.
+ * De los que no tienen día solo se reparten los marcados para organizar; los demás se quedan como alternativas.
+ * Con `todos`, se reparten todos (al empezar el viaje, cuando aún no hay nada repartido).
  */
-export function organizar(v, { puesta = () => null } = {}) {
+export function organizar(v, { puesta = () => null, todos = false } = {}) {
+  const alternativas = todos ? [] : v.lugares.filter((l) => !l.dia && !l.organizar);
+  const repartidos = organizarLista({ ...v, lugares: v.lugares.filter((l) => !alternativas.includes(l)) }, puesta)
+    // Ya repartido, deja de estar marcado: si vuelve a «Sin día», vuelve como alternativa.
+    .map(({ organizar: _, ...l }) => l);
+  return [...repartidos, ...alternativas];
+}
+
+function organizarLista(v, puesta) {
   const dias = Array.from({ length: v.dias }, (_, i) => i + 1);
   const pesos = minutosUtiles(v);
   // Con hoteles en ciudades distintas, cada lugar va a los días del hotel más cercano.
@@ -405,7 +415,7 @@ const compactar = (x) => {
  * `origen` es el viaje del que salió la primera copia, para reconocerlo si se vuelve a compartir.
  */
 export async function empaquetar(viaje) {
-  const { id, ...resto } = viaje;
+  const { id, historial, ...resto } = viaje;
   const ligero = compactar({
     ...resto,
     origen: viaje.origen || id,
@@ -437,6 +447,32 @@ export function enlaceLugar(app, l, destino) {
 
 /** Enlaces con la ruta: uno por tramo en coche o a pie, y más si pasa de las 9 paradas intermedias que admite Google. */
 const MODO_MAPAS = { pie: 'walking', coche: 'driving', publico: 'transit' };
+/** Enlace para ir de `a` a `b` de una forma concreta (pie, coche o publico). Waze solo guía en coche: lo demás, Google Maps. */
+export function enlaceTrayecto(app, a, b, modo) {
+  if (app === 'waze' && modo === 'coche') return `https://waze.com/ul?ll=${par(b)}&navigate=yes`;
+  return enlacesTramo(app === 'waze' ? 'google' : app, [a, b], MODO_MAPAS[modo])[0];
+}
+
+/**
+ * Trayectos entre el aeropuerto y el hotel, que van aparte de la ruta de cada día: al llegar, del aeropuerto de llegada
+ * al primer hotel; al volver, del último hotel al aeropuerto de salida (la víspera si hay que salir de madrugada antes de las 0:00).
+ */
+export function traslados(v) {
+  const lista = [];
+  const hotelDe = (p) => (p && !p.iata ? p : null);
+  const primero = hotelDe(extremosDelDia(v, 1).fin);
+  if (v.ida?.hasta && primero && distanciaKm(v.ida.hasta, primero) > 0.3) {
+    lista.push({ id: 'llegada', dia: 1, desde: v.ida.hasta, hasta: primero });
+  }
+  const { inicio, fin } = extremosDelDia(v, v.dias);
+  const ultimo = hotelDe(v.dias > 1 ? inicio : fin) ?? hotelDe(fin);
+  if (v.vuelta?.desde && ultimo && distanciaKm(ultimo, v.vuelta.desde) > 0.3) {
+    const antes = salidaAeropuerto(v)?.anterior && v.dias > 1;
+    lista.push({ id: 'salida', dia: antes ? v.dias - 1 : v.dias, desde: ultimo, hasta: v.vuelta.desde });
+  }
+  return lista;
+}
+
 export function enlacesRuta(app, puntos, largo = 'coche') {
   return tramosRuta(puntos, largo).flatMap((t) => enlacesTramo(app, t.puntos, MODO_MAPAS[t.modo])
     .map((href) => ({ href, modo: t.modo })));
@@ -725,6 +761,115 @@ function listaValida(lista, campo, marca) {
   }));
 }
 
+const MAX_VIDEOS = 10;
+/** Los vídeos de un lugar o una idea, sin repetir y solo enlaces web; `enlace` queda como el primero. */
+export function videosDe(l) {
+  const lista = [...(Array.isArray(l?.videos) ? l.videos : []), l?.enlace]
+    .map((u) => enlaceSeguro(texto(u, 2000).trim())).filter(Boolean);
+  const videos = [...new Set(lista)].slice(0, MAX_VIDEOS);
+  return { videos, enlace: videos[0] ?? '' };
+}
+
+const TREINTA_DIAS = 30 * 864e5;
+function historialValido(h) {
+  const desde = Date.now() - TREINTA_DIAS;
+  const cambio = (c) => ({
+    texto: texto(c.texto, 300),
+    ...(texto(c.lugar, 100) && { lugar: texto(c.lugar, 100) }),
+    ...(Number.isInteger(c.dia) && c.dia >= 0 && c.dia <= 30 && { dia: c.dia }),
+    ...(c.pantalla === 'consejos' && { pantalla: 'consejos' }),
+    ...(typeof c.antes === 'string' && { antes: c.antes.slice(0, 300) }),
+    ...(typeof c.ahora === 'string' && { ahora: c.ahora.slice(0, 300) }),
+  });
+  return (Array.isArray(h) ? h : [])
+    .filter((e) => Date.parse(e?.fecha) >= desde && Array.isArray(e.cambios))
+    .slice(-100)
+    .map((e) => ({ fecha: new Date(e.fecha).toISOString(), quien: texto(e.quien, 40), cambios: e.cambios.filter((c) => texto(c?.texto)).slice(0, 50).map(cambio) }))
+    .filter((e) => e.cambios.length);
+}
+
+/** Añade al historial del viaje lo que ha cambiado otra persona, quitando lo de hace más de 30 días. */
+export function anotarCambios(v, quien, cambios, fecha = new Date()) {
+  if (!cambios.length) return;
+  v.historial = historialValido([...(v.historial ?? []), { fecha: fecha.toISOString(), quien, cambios }]);
+}
+
+const nombreDia = (d) => (d ? `Día ${d}` : 'Sin día');
+const minutosLegibles = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
+const entreComillas = (t) => `«${String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)}»`;
+
+/**
+ * Lo que alguien ha cambiado en un viaje compartido, cambio a cambio y con dónde está cada uno (lugar, día o pantalla
+ * de consejos) para poder ir a verlo. Cada cambio trae, si tiene sentido, cómo estaba antes y cómo está ahora.
+ */
+export function detallarCambios(antes, ahora) {
+  if (!antes || !ahora) return [];
+  const lista = [];
+  const poner = (c) => lista.push(c);
+  const porId = (l) => new Map((Array.isArray(l) ? l : []).map((x) => [x.id, x]));
+  const cmp = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
+
+  if (!cmp(antes.nombre, ahora.nombre)) poner({ texto: `ha cambiado el nombre del viaje`, antes: antes.nombre, ahora: ahora.nombre });
+  if (!cmp(antes.destino, ahora.destino)) poner({ texto: 'ha cambiado el destino', antes: antes.destino, ahora: ahora.destino });
+  if (!cmp(antes.dias, ahora.dias)) poner({ texto: 'ha cambiado los días del viaje', antes: `${antes.dias} días`, ahora: `${ahora.dias} días` });
+  if (!cmp(antes.fecha, ahora.fecha)) poner({ texto: 'ha cambiado la fecha', antes: antes.fecha || 'sin fecha', ahora: ahora.fecha || 'sin fecha' });
+  for (const [k, cual] of [['ida', 'de ida'], ['vuelta', 'de vuelta']]) {
+    const resumen = (x) => [x?.numero, k === 'ida' ? x?.llegada && `llega ${x.llegada}` : x?.salida && `sale ${x.salida}`].filter(Boolean).join(', ') || 'sin vuelo';
+    if (resumen(antes[k]) !== resumen(ahora[k])) poner({ texto: `ha cambiado el vuelo ${cual}`, dia: k === 'ida' ? 1 : ahora.dias, antes: resumen(antes[k]), ahora: resumen(ahora[k]) });
+  }
+  const hoteles = (v) => (v.hoteles ?? []).map((h) => `${h.nombre}${h.desde > 1 ? ` (desde el día ${h.desde})` : ''}`).join(', ') || 'sin alojamiento';
+  if (hoteles(antes) !== hoteles(ahora)) poner({ texto: 'ha cambiado el alojamiento', dia: 1, antes: hoteles(antes), ahora: hoteles(ahora) });
+
+  const [a, b] = [porId(antes.lugares), porId(ahora.lugares)];
+  for (const l of b.values()) {
+    const x = a.get(l.id);
+    if (!x) {
+      poner({ texto: `ha añadido ${entreComillas(l.nombre)} a ${nombreDia(l.dia ?? 0).toLowerCase().replace('sin día', '«Sin día»')}`, lugar: l.id, dia: l.dia ?? 0 });
+      continue;
+    }
+    const sitio = { lugar: l.id, dia: l.dia ?? 0 };
+    if ((x.dia ?? 0) !== (l.dia ?? 0)) poner({ texto: `ha movido ${entreComillas(l.nombre)}`, ...sitio, antes: nombreDia(x.dia ?? 0), ahora: nombreDia(l.dia ?? 0) });
+    if (x.nombre !== l.nombre) poner({ texto: 'ha cambiado el nombre de un lugar', ...sitio, antes: x.nombre, ahora: l.nombre });
+    if ((x.nota ?? '') !== (l.nota ?? '')) poner({ texto: `ha cambiado la nota de ${entreComillas(l.nombre)}`, ...sitio, antes: x.nota || 'sin nota', ahora: l.nota || 'sin nota' });
+    if ((x.estancia || 0) !== (l.estancia || 0) && l.estancia) {
+      poner({ texto: `ha cambiado el tiempo en ${entreComillas(l.nombre)}`, ...sitio, antes: x.estancia ? minutosLegibles(x.estancia) : 'el de siempre', ahora: minutosLegibles(l.estancia) });
+    }
+    if (x.tipo !== l.tipo) {
+      const cat = (t) => CATEGORIAS.find((c) => c.id === t)?.nombre ?? 'Otros';
+      poner({ texto: `ha cambiado la categoría de ${entreComillas(l.nombre)}`, ...sitio, antes: cat(x.tipo), ahora: cat(l.tipo) });
+    }
+    if (distanciaKm(x, l) > 0.02) poner({ texto: `ha cambiado dónde está ${entreComillas(l.nombre)}`, ...sitio, antes: x.direccion || 'otra ubicación', ahora: l.direccion || 'nueva ubicación' });
+    const [va, vb] = [videosDe(x).videos, videosDe(l).videos];
+    if (vb.length > va.length) poner({ texto: `ha añadido ${vb.length - va.length === 1 ? 'un vídeo' : `${vb.length - va.length} vídeos`} a ${entreComillas(l.nombre)}`, ...sitio });
+    else if (!cmp(va, vb)) poner({ texto: `ha cambiado los vídeos de ${entreComillas(l.nombre)}`, ...sitio });
+  }
+  for (const x of a.values()) if (!b.has(x.id)) poner({ texto: `ha quitado ${entreComillas(x.nombre)}`, dia: x.dia ?? 0, antes: nombreDia(x.dia ?? 0) });
+  // Si solo ha cambiado el orden dentro de un día, se dice qué día.
+  const orden = (v, d) => (v.lugares ?? []).filter((x) => (x.dia ?? 0) === d && a.has(x.id) && b.has(x.id)).map((x) => x.id).join();
+  for (let d = 0; d <= (ahora.dias ?? 0); d++) {
+    const reordenado = orden(antes, d) !== orden(ahora, d) && !lista.some((c) => c.lugar && c.antes && c.dia === d);
+    if (reordenado) poner({ texto: d ? `ha cambiado el orden del día ${d}` : 'ha cambiado el orden de «Sin día»', dia: d });
+  }
+
+  if ((antes.nota ?? '') !== (ahora.nota ?? '')) poner({ texto: 'ha cambiado la nota del viaje', pantalla: 'consejos', antes: antes.nota || 'sin nota', ahora: ahora.nota || 'sin nota' });
+  for (const d of new Set([...Object.keys(antes.notasDia ?? {}), ...Object.keys(ahora.notasDia ?? {})])) {
+    const [na, nb] = [antes.notasDia?.[d] ?? '', ahora.notasDia?.[d] ?? ''];
+    if (na !== nb) poner({ texto: `ha cambiado la nota del día ${d}`, dia: Number(d), antes: na || 'sin nota', ahora: nb || 'sin nota' });
+  }
+  for (const [k, uno, campo] of [['consejos', 'consejo', 'texto'], ['tareas', 'pendiente', 'texto'], ['probar', 'plato para probar', 'nombre']]) {
+    const [ca, cb] = [porId(antes[k]), porId(ahora[k])];
+    for (const c of cb.values()) {
+      const x = ca.get(c.id);
+      if (!x) poner({ texto: `ha añadido el ${uno} ${entreComillas(c[campo])}`, pantalla: 'consejos' });
+      else if (x[campo] !== c[campo]) poner({ texto: `ha cambiado un ${uno}`, pantalla: 'consejos', antes: x[campo], ahora: c[campo] });
+      else if (k === 'tareas' && x.hecha !== c.hecha) poner({ texto: `${c.hecha ? 'ha tachado' : 'ha vuelto a dejar pendiente'} ${entreComillas(c.texto)}`, pantalla: 'consejos' });
+      else if (k === 'probar' && x.probado !== c.probado) poner({ texto: `${c.probado ? 'ha probado' : 'ha desmarcado'} ${entreComillas(c.nombre)}`, pantalla: 'consejos' });
+    }
+    for (const x of ca.values()) if (!cb.has(x.id)) poner({ texto: `ha quitado el ${uno} ${entreComillas(x[campo])}`, pantalla: 'consejos' });
+  }
+  return lista;
+}
+
 /** Valida datos de una copia o del almacenamiento; lanza un error si no son de Rumbo. */
 export function validarViajes(datos) {
   if (!Array.isArray(datos?.viajes)) throw new Error('El archivo no es una copia de Rumbo.');
@@ -773,6 +918,8 @@ export function validarViajes(datos) {
       probar: listaValida(v.probar, 'nombre', 'probado'),
       // Días que no se muestran; por defecto se ven todos.
       ocultos: [...new Set(Array.isArray(v.ocultos) ? v.ocultos : [])].filter((d) => Number.isInteger(d) && d >= 0 && d <= dias),
+      // Lo que han cambiado otros en un viaje compartido, los últimos 30 días. Es de cada móvil: no va a la nube.
+      historial: historialValido(v.historial),
       lugares: v.lugares.map((l) => {
         if (!coordenadas(l)) {
           throw new Error('La copia tiene un lugar sin coordenadas válidas.');
@@ -783,7 +930,8 @@ export function validarViajes(datos) {
           direccion: texto(l.direccion, 300),
           lat: l.lat,
           lon: l.lon,
-          enlace: enlaceSeguro(texto(l.enlace, 2000)),
+          // Varios vídeos (TikTok, reels…); `enlace` es el primero, para las versiones anteriores de la app.
+          ...videosDe(l),
           // Sin definir significa que aún no se ha buscado; vacía, que no hay.
           foto: typeof l.foto === 'string' ? urlDe(l.foto, ['upload.wikimedia.org', 'thumb.wikimedia.org']) : undefined,
           autoria: urlDe(texto(l.autoria, 1000), ['commons.wikimedia.org']),
@@ -794,6 +942,8 @@ export function validarViajes(datos) {
           estancia: Number.isInteger(l.estancia) && l.estancia >= 5 && l.estancia <= 600 ? l.estancia : 0,
           tipo: CATEGORIAS.some((c) => c.id === l.tipo) ? l.tipo : adivinarCategoria(`${texto(l.nombre)} ${texto(l.direccion, 300)}`),
           dia: Number.isInteger(l.dia) && l.dia >= 1 && l.dia <= dias ? l.dia : 0,
+          // Sin día: si está marcado para repartirlo entre los días al organizar (si no, es una alternativa).
+          organizar: l.organizar === true,
           // Otras tiendas de la misma cadena, por si alguna queda más cerca.
           sedes: (Array.isArray(l.sedes) ? l.sedes : []).filter(coordenadas).slice(0, 8)
             .map((s) => ({ direccion: texto(s.direccion, 300), lat: s.lat, lon: s.lon })),
@@ -814,12 +964,14 @@ export function actualizarViaje(mio, recibido) {
     const previo = mio.lugares.find((x) => mismo(x, l));
     if (previo?.foto !== undefined) Object.assign(l, { foto: previo.foto, autoria: previo.autoria });
   }
-  Object.assign(mio, { ...recibido, id: mio.id, origen: mio.origen, ocultos: mio.ocultos.filter((d) => d <= recibido.dias) });
+  Object.assign(mio, {
+    ...recibido, id: mio.id, origen: mio.origen, ocultos: mio.ocultos.filter((d) => d <= recibido.dias), historial: mio.historial ?? [],
+  });
 }
 
 /** Lo que se guarda en la nube de un viaje compartido: todo menos lo que es de cada móvil. */
 export function datosNube(v) {
-  const { id, nube, ocultos, ...resto } = v;
+  const { id, nube, ocultos, historial, ...resto } = v;
   return resto;
 }
 

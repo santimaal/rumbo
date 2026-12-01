@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos } from './logica.js';
+import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios } from './logica.js';
 import { describirCambio } from './cambios.js';
+// Como al empezar un viaje: se reparten también todos los que no tienen día.
+const organizarTodo = (v, o = {}) => organizar(v, { ...o, todos: true });
 
 assert.deepEqual(
   extraerLugares('Lo mejor de Roma 😍\n📍 Trattoria Da Enzo - la mejor pasta\n📍Panteón 📍 Coliseo (reserva!)\n#roma #viajes'),
@@ -12,18 +14,18 @@ assert.deepEqual(extraerLugares('  \n#solo #hashtags\nhttps://tiktok.com/x'), []
 
 const p = (id, lat, lon) => ({ id, lat, lon });
 const viaje = (lugares, dias, extra = {}) => ({ lugares, dias, hoteles: [], ...extra });
-const r = organizar(viaje([p('a', 0, 0), p('z', 0, 10), p('b', 0, 0.1), p('y', 0, 10.1)], 2));
+const r = organizarTodo(viaje([p('a', 0, 0), p('z', 0, 10), p('b', 0, 0.1), p('y', 0, 10.1)], 2));
 const dia = Object.fromEntries(r.map((l) => [l.id, l.dia]));
 assert.equal(dia.a, dia.b);
 assert.equal(dia.z, dia.y);
 assert.notEqual(dia.a, dia.z);
 const desorden = [5, 2, 8, 1, 7, 3, 6, 4].map((n) => p(n, 0, n / 100));
-const ordenados = organizar(viaje(desorden, 1)).map((l) => l.id);
+const ordenados = organizarTodo(viaje(desorden, 1)).map((l) => l.id);
 assert.ok([ordenados, [...ordenados].reverse()].some((o) => o.join() === '1,2,3,4,5,6,7,8'));
 const nube = Array.from({ length: 40 }, (_, i) => p(i, Math.sin(i * 7.3), Math.cos(i * 3.1)));
-assert.equal(new Set(organizar(viaje(nube, 4)).map((l) => l.id)).size, 40);
-assert.deepEqual(organizar(viaje([], 3)), []);
-assert.ok(organizar(viaje([p('a', 1, 1), p('b', 2, 2)], 5)).every((l) => l.dia >= 1 && l.dia <= 5));
+assert.equal(new Set(organizarTodo(viaje(nube, 4)).map((l) => l.id)).size, 40);
+assert.deepEqual(organizarTodo(viaje([], 3)), []);
+assert.ok(organizarTodo(viaje([p('a', 1, 1), p('b', 2, 2)], 5)).every((l) => l.dia >= 1 && l.dia <= 5));
 
 // Ruta circular: un rectángulo con el hotel en una esquina se recorre sin cruzarse.
 const hotel = p('h', 0, 0);
@@ -36,15 +38,15 @@ const ext = (d, v = dos) => { const e = extremosDelDia(v, d); return [e.inicio?.
 assert.deepEqual([1, 2, 3, 4].map((d) => ext(d)), [[1, 1], [1, 1], [1, 2], [2, 2]]);
 assert.deepEqual(ext(1, { ...dos, hoteles: [] }), ['aer', undefined]);
 assert.deepEqual(ext(4, { ...dos, hoteles: [] }), [undefined, 'aer2']);
-const ciudades = Object.fromEntries(organizar(viaje([p('x', 0, 9.1), p('y', 0, 0.1)], 4, dos)).map((l) => [l.id, l.dia]));
+const ciudades = Object.fromEntries(organizarTodo(viaje([p('x', 0, 9.1), p('y', 0, 0.1)], 4, dos)).map((l) => [l.id, l.dia]));
 assert.ok(ciudades.y <= 2 && ciudades.x >= 3);
 
 // Llegar tarde o salir pronto deja esos días con menos sitios, o ninguno.
 assert.deepEqual(minutosUtiles({ dias: 3, ida: { llegada: '18:00' }, vuelta: { salida: '10:00' } }), [30, 660, 0]);
 assert.deepEqual(minutosUtiles({ dias: 1 }), [660]);
-const porDia = organizar(viaje(nube, 3, { ida: { llegada: '22:00' }, vuelta: { salida: '08:00' } }));
+const porDia = organizarTodo(viaje(nube, 3, { ida: { llegada: '22:00' }, vuelta: { salida: '08:00' } }));
 assert.ok(porDia.every((l) => l.dia === 2));
-assert.equal(organizar(viaje(nube, 1, { ida: { llegada: '22:00' } })).length, 40);
+assert.equal(organizarTodo(viaje(nube, 1, { ida: { llegada: '22:00' } })).length, 40);
 
 assert.deepEqual(estimarLlegada('10:00', 1770, 60, 60), { hora: '12:45', masDias: 0 });
 assert.deepEqual(estimarLlegada('23:30', 1350, 0, 0), { hora: '01:45', masDias: 1 });
@@ -311,7 +313,7 @@ assert.equal(hora(24 * 60 + 5), '00:05');
 {
   const larga = { id: 'M', lat: 0, lon: 0, tipo: 'museo', estancia: 240 };
   const cortas = Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, lat: 0, lon: 0.002 * (i + 1), tipo: 'otro', estancia: 20 }));
-  const r = organizar({ dias: 2, hoteles: [], lugares: [larga, ...cortas] });
+  const r = organizarTodo({ dias: 2, hoteles: [], lugares: [larga, ...cortas] });
   const diaDe = Object.fromEntries(r.map((l) => [l.id, l.dia]));
   assert.ok(cortas.every((c) => diaDe[c.id] !== diaDe.M), JSON.stringify(diaDe));
 }
@@ -322,7 +324,7 @@ assert.equal(hora(24 * 60 + 5), '00:05');
     { id: 'a', lat: 0, lon: 0.001, tipo: 'otro' }, { id: 'b', lat: 0, lon: 0.002, tipo: 'otro' },
     { id: 'c', lat: 0, lon: 0.003, tipo: 'otro' }, { id: 'd', lat: 0, lon: 0.004, tipo: 'otro' },
   ];
-  const r = organizar({ dias: 2, fecha: '2026-12-10', hoteles: [], lugares });
+  const r = organizarTodo({ dias: 2, fecha: '2026-12-10', hoteles: [], lugares });
   assert.equal(r.find((l) => l.id === 'x').dia, 2);
 }
 // Las comidas a su hora: café al empezar, comida a mediodía entre visitas, cena al final y copas lo último.
@@ -334,7 +336,7 @@ assert.equal(hora(24 * 60 + 5), '00:05');
     { id: 'V3', lat: 0, lon: 0.006, tipo: 'monumento', estancia: 90 }, { id: 'V4', lat: 0, lon: 0.007, tipo: 'monumento', estancia: 90 },
     { id: 'C', lat: 0, lon: 0.008, tipo: 'cafe' }, { id: 'M', lat: 0, lon: 0.0035, tipo: 'mirador' },
   ];
-  const orden = organizar({ dias: 1, hoteles: [{ ...hotel, desde: 1 }], lugares }).map((l) => l.id);
+  const orden = organizarTodo({ dias: 1, hoteles: [{ ...hotel, desde: 1 }], lugares }).map((l) => l.id);
   assert.equal(orden[0], 'C');
   assert.equal(orden.at(-1), 'B');
   const comer = orden.findIndex((id) => id.startsWith('L'));
@@ -349,7 +351,7 @@ assert.equal(hora(24 * 60 + 5), '00:05');
     ...['V1', 'V2', 'V3', 'V4'].map((id, i) => ({ id, lat: 0, lon: i * 0.02, tipo: 'monumento' })),
     ...['R1', 'R2', 'R3', 'R4'].map((id) => ({ id, lat: 0, lon: 0.001, tipo: 'comida' })),
   ];
-  const r = organizar({ dias: 2, hoteles: [], lugares });
+  const r = organizarTodo({ dias: 2, hoteles: [], lugares });
   const porDia = [1, 2].map((d) => r.filter((l) => l.dia === d && l.tipo === 'comida').length);
   assert.deepEqual(porDia, [2, 2]);
 }
@@ -359,7 +361,7 @@ assert.equal(hora(24 * 60 + 5), '00:05');
     { id: 'V', lat: 0, lon: 0, tipo: 'monumento' },
     ...['R1', 'R2', 'R3', 'R4'].map((id) => ({ id, lat: 0, lon: 0.001, tipo: 'comida' })),
   ];
-  const r = organizar({ dias: 1, hoteles: [], lugares });
+  const r = organizarTodo({ dias: 1, hoteles: [], lugares });
   assert.equal(r.length, 5);
   assert.equal(r.filter((l) => l.tipo === 'comida' && l.dia === 1).length, 2);
   assert.equal(r.filter((l) => !l.dia).length, 2);
@@ -369,8 +371,8 @@ assert.equal(hora(24 * 60 + 5), '00:05');
   const lugares = ['V1', 'V2', 'V3', 'V4'].map((id, i) => ({ id, lat: 0, lon: i * 0.002, tipo: 'monumento', estancia: 120 }));
   lugares.push({ id: 'M', lat: 0, lon: 0.003, tipo: 'mirador' });
   const v = { dias: 1, hoteles: [], lugares };
-  assert.equal(organizar(v).at(-1).id, 'M');
-  const orden = organizar(v, { puesta: () => 16 * 60 }).map((l) => l.id);
+  assert.equal(organizarTodo(v).at(-1).id, 'M');
+  const orden = organizarTodo(v, { puesta: () => 16 * 60 }).map((l) => l.id);
   assert.ok(orden.indexOf('M') < orden.length - 1, orden.join());
 }
 // Transporte público: los trayectos largos van en él, con su espera, y los mapas reciben un enlace por trayecto.
@@ -501,3 +503,101 @@ assert.equal(categoriaOsm(undefined, undefined), '');
   assert.deepEqual(guardado.lugares[0].sedes, l.sedes);
 }
 console.log('tiendas y categorías: correcto');
+
+// Sin día solo se reparten los marcados; el resto se queda como alternativa y lo repartido deja de estar marcado.
+{
+  const v = { dias: 2, hoteles: [], lugares: [
+    { id: 'a', nombre: 'A', lat: 0, lon: 0, dia: 1, tipo: 'museo' },
+    { id: 'm', nombre: 'M', lat: 0, lon: 0.01, dia: 0, tipo: 'museo', organizar: true },
+    { id: 'x', nombre: 'X', lat: 0, lon: 0.02, dia: 0, tipo: 'museo' },
+    { id: 'y', nombre: 'Y', lat: 0, lon: 0.03, dia: 0, tipo: 'museo', organizar: false },
+  ] };
+  const r = organizar(v);
+  const de = (id) => r.find((l) => l.id === id);
+  assert.ok(de('m').dia >= 1);
+  assert.equal(de('m').organizar, undefined);
+  assert.equal(de('x').dia, 0);
+  assert.equal(de('y').dia, 0);
+  assert.deepEqual(r.slice(-2).map((l) => l.id), ['x', 'y']);
+  assert.ok(organizar(v, { todos: true }).every((l) => l.dia >= 1));
+  assert.equal(validarViajes({ viajes: [{ lugares: [{ ...v.lugares[1] }] }] })[0].lugares[0].organizar, true);
+  assert.equal(validarViajes({ viajes: [{ lugares: [{ ...v.lugares[2] }] }] })[0].lugares[0].organizar, false);
+}
+console.log('alternativas sin día: correcto');
+
+// Aeropuerto ↔ hotel: al llegar al primer hotel y al volver desde el último, aunque los aeropuertos sean distintos.
+{
+  const prg = { iata: 'PRG', nombre: 'Václav Havel', lat: 50.1008, lon: 14.26 };
+  const bru = { iata: 'BRQ', nombre: 'Brno', lat: 49.1513, lon: 16.6944 };
+  const praga = { nombre: 'Hotel Praga', lat: 50.0893, lon: 14.429, desde: 1 };
+  const brno = { nombre: 'Hotel Brno', lat: 49.195, lon: 16.608, desde: 3 };
+  const v = { dias: 4, hoteles: [praga, brno], lugares: [], ida: { hasta: prg, llegada: '10:00' }, vuelta: { desde: bru, salida: '18:00' } };
+  assert.deepEqual(traslados(v), [
+    { id: 'llegada', dia: 1, desde: prg, hasta: praga },
+    { id: 'salida', dia: 4, desde: brno, hasta: bru },
+  ]);
+  // Si hay que salir antes de medianoche (vuelo a las 01:00), el trayecto de vuelta va la víspera.
+  assert.equal(traslados({ ...v, vuelta: { desde: bru, salida: '01:00' } })[1].dia, 3);
+  // Sin hotel o sin vuelos, no hay trayecto.
+  assert.deepEqual(traslados({ ...v, hoteles: [] }), []);
+  assert.deepEqual(traslados({ ...v, ida: null, vuelta: null }), []);
+  assert.equal(traslados({ ...v, dias: 1, hoteles: [praga], vuelta: { desde: prg, salida: '20:00' } }).length, 2);
+  assert.match(enlaceTrayecto('google', prg, praga, 'publico'), /travelmode=transit/);
+  assert.match(enlaceTrayecto('waze', prg, praga, 'pie'), /google\.com.*travelmode=walking/);
+  assert.match(enlaceTrayecto('waze', prg, praga, 'coche'), /^https:\/\/waze\.com/);
+}
+console.log('aeropuerto y hotel: correcto');
+
+// Vídeos: varios por lugar, sin repetir, solo enlaces web, y el primero también como `enlace`.
+assert.deepEqual(videosDe({ enlace: 'https://tiktok.com/a', videos: ['https://tiktok.com/b', 'https://tiktok.com/a', 'javascript:alert(1)', ''] }),
+  { videos: ['https://tiktok.com/b', 'https://tiktok.com/a'], enlace: 'https://tiktok.com/b' });
+assert.deepEqual(videosDe({}), { videos: [], enlace: '' });
+{
+  const [l] = validarViajes({ viajes: [{ lugares: [{ nombre: 'Bar', lat: 1, lon: 1, enlace: 'https://www.instagram.com/reel/x' }] }] })[0].lugares;
+  assert.deepEqual(l.videos, ['https://www.instagram.com/reel/x']);
+  assert.equal(l.enlace, 'https://www.instagram.com/reel/x');
+}
+
+// Cambios de otro, uno a uno y con dónde están, y el historial de 30 días que no va a la nube.
+{
+  const base = {
+    nombre: 'Roma', dias: 2, hoteles: [], notasDia: {}, consejos: [], tareas: [], probar: [],
+    lugares: [
+      { id: 'a', nombre: 'Coliseo', lat: 41.89, lon: 12.49, dia: 1, tipo: 'monumento', nota: '' },
+      { id: 'b', nombre: 'Panteón', lat: 41.898, lon: 12.476, dia: 1, tipo: 'monumento', nota: '' },
+      { id: 'c', nombre: 'Foro', lat: 41.892, lon: 12.485, dia: 2, tipo: 'monumento', nota: '' },
+    ],
+  };
+  const ahora = structuredClone(base);
+  ahora.lugares[0].dia = 2;
+  ahora.lugares[1].nota = 'Entrada gratis';
+  ahora.lugares[1].videos = ['https://tiktok.com/v'];
+  ahora.lugares = ahora.lugares.filter((l) => l.id !== 'c');
+  ahora.lugares.push({ id: 'd', nombre: 'Trevi', lat: 41.9, lon: 12.48, dia: 0, tipo: 'monumento' });
+  ahora.consejos.push({ id: 'k', texto: 'Agua en las fuentes' });
+  const c = detallarCambios(base, ahora);
+  const busca = (t) => c.find((x) => x.texto.includes(t));
+  assert.deepEqual(busca('ha movido «Coliseo»'), { texto: 'ha movido «Coliseo»', lugar: 'a', dia: 2, antes: 'Día 1', ahora: 'Día 2' });
+  assert.deepEqual(busca('nota de «Panteón»'), { texto: 'ha cambiado la nota de «Panteón»', lugar: 'b', dia: 1, antes: 'sin nota', ahora: 'Entrada gratis' });
+  assert.equal(busca('un vídeo a «Panteón»').lugar, 'b');
+  assert.deepEqual(busca('ha añadido «Trevi»'), { texto: 'ha añadido «Trevi» a «Sin día»', lugar: 'd', dia: 0 });
+  assert.deepEqual(busca('ha quitado «Foro»'), { texto: 'ha quitado «Foro»', dia: 2, antes: 'Día 2' });
+  assert.equal(busca('consejo «Agua').pantalla, 'consejos');
+  assert.deepEqual(detallarCambios(base, structuredClone(base)), []);
+  const soloOrden = structuredClone(base);
+  soloOrden.lugares = [soloOrden.lugares[1], soloOrden.lugares[0], soloOrden.lugares[2]];
+  assert.deepEqual(detallarCambios(base, soloOrden), [{ texto: 'ha cambiado el orden del día 1', dia: 1 }]);
+
+  const v = { historial: [] };
+  anotarCambios(v, 'Marta', [{ texto: 'viejo' }], new Date(Date.now() - 31 * 864e5));
+  anotarCambios(v, 'Marta', c);
+  assert.equal(v.historial.length, 1);
+  assert.equal(v.historial[0].quien, 'Marta');
+  const [conHistorial] = validarViajes({ viajes: [{ ...base, historial: v.historial }] });
+  assert.equal(conHistorial.historial[0].cambios.length, c.length);
+  assert.equal('historial' in datosNube(conHistorial), false);
+  const mio = { ...conHistorial };
+  actualizarViaje(mio, { ...validarViajes({ viajes: [base] })[0] });
+  assert.equal(mio.historial.length, 1);
+}
+console.log('vídeos y cambios: correcto');

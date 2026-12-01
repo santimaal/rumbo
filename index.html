@@ -49,7 +49,10 @@
 <dialog id="dlg-ideas" aria-labelledby="ideas-titulo">
   <form method="dialog" id="form-ideas">
     <h2 id="ideas-titulo" tabindex="-1" autofocus>Qué ver</h2>
-    <input type="search" id="buscar-ideas" placeholder="Busca un sitio, un restaurante…" aria-label="Buscar un sitio" autocomplete="off" enterkeyhint="search">
+    <div class="cabeza-ideas">
+      <div id="mapa-ideas" class="mapa-ideas" role="img" aria-label="Mapa de las ideas: en gris, sin elegir; en color y con número, las elegidas"></div>
+      <input type="search" id="buscar-ideas" placeholder="Busca un sitio, un restaurante…" aria-label="Buscar un sitio" autocomplete="off" enterkeyhint="search">
+    </div>
     <p id="estado-ideas" class="tenue" role="status"></p>
     <div id="ideas"></div>
     <p><small>Lugares de Wikidata y fotos de Wikimedia Commons.</small></p>
@@ -61,6 +64,24 @@
   <form method="dialog" id="form-nota">
     <h2 id="nota-titulo" tabindex="-1" autofocus>Nota</h2>
     <textarea name="texto" rows="7" maxlength="5000" aria-labelledby="nota-titulo" placeholder="Reservas, horarios, recordatorios…"></textarea>
+    <div class="fila"><button type="button" class="suave" data-cerrar>Cancelar</button><button class="fuerte">Guardar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-cambios" aria-labelledby="cambios-titulo">
+  <form method="dialog">
+    <h2 id="cambios-titulo" tabindex="-1" autofocus>Cambios de los demás</h2>
+    <p class="tenue">Toca un cambio para ir a verlo.</p>
+    <div id="lista-cambios"></div>
+    <div class="fila"><button class="fuerte">Cerrar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-videos" aria-labelledby="videos-titulo">
+  <form method="dialog" id="form-videos">
+    <h2 id="videos-titulo" tabindex="-1" autofocus>Vídeos</h2>
+    <p class="tenue">Pega el enlace de un TikTok, un reel o un vídeo de YouTube. Irán con el lugar al añadirlo.</p>
+    <div id="ideas-videos" class="videos"></div>
     <div class="fila"><button type="button" class="suave" data-cerrar>Cancelar</button><button class="fuerte">Guardar</button></div>
   </form>
 </dialog>
@@ -84,7 +105,10 @@
       <p id="lugar-estado" class="tenue" role="status"></p>
       <div id="lugar-opciones"></div>
     </fieldset>
-    <label>Enlace o vídeo (opcional) <input name="enlace" type="url" inputmode="url" placeholder="https://" autocomplete="off"></label>
+    <fieldset>
+      <legend>Vídeos</legend>
+      <div id="lugar-videos" class="videos"></div>
+    </fieldset>
     <label>Nota <textarea name="nota" rows="3" maxlength="5000" placeholder="Reservas, horarios, recordatorios…"></textarea></label>
     <div class="fila"><button type="button" class="suave" data-cerrar>Cancelar</button><button class="fuerte">Guardar</button></div>
   </form>

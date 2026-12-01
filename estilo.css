@@ -270,3 +270,36 @@ html { touch-action: pan-x pan-y; }
 .otra-sede { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; color: var(--aviso, var(--tenue)); font-size: 14px; }
 .otra-sede .texto { padding: 4px; min-height: 0; font-weight: 650; }
 .otra-sede[hidden] { display: none; }
+/* «Sin día»: la casilla ocupa el sitio del número de la parada. */
+.marcar-organizar { position: absolute; left: 0; top: 0; width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer; }
+.marcar-organizar input { width: 26px; height: 26px; margin: 0; padding: 0; accent-color: var(--marca); cursor: pointer; }
+.ayuda-sin-dia { margin: 6px 0 0; font-size: 14px; }
+/* Trayecto aeropuerto ↔ hotel, aparte de la ruta del día. */
+.traslado { margin: 10px 0 4px; padding: 10px 12px; border-radius: 14px; background: var(--carta); border-left: 4px solid var(--tenue); }
+.traslado > .fila { margin: 0; justify-content: space-between; }
+.titulo-traslado { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.formas { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.forma { display: flex; align-items: center; gap: 8px; }
+.forma > span { flex: 1; min-width: 0; }
+.forma strong, .forma small { display: block; }
+.pin.aeropuerto { background: #5d7079; }
+/* Cambios de los demás: la lista y lo que se resalta al ir a un cambio. */
+.tanda-cambios h3 { font-size: 15px; margin: 14px 0 4px; color: var(--tenue); }
+.tanda-cambios ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.cambio { width: 100%; display: grid; gap: 2px; justify-items: start; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--raya); border-radius: 0; padding: 10px 2px; font-weight: 500; }
+.antes-ahora { display: block; color: var(--tenue); overflow-wrap: anywhere; }
+.antes-ahora s { opacity: .8; }
+.antes-ahora strong { display: inline; color: var(--tinta); padding: 0; }
+.parada > .antes-ahora, .dia > .antes-ahora { margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: var(--carta); }
+.resaltado { animation: resaltar 3s ease-out; border-radius: 12px; }
+@keyframes resaltar { 0%, 60% { background: color-mix(in srgb, var(--marca) 22%, transparent); } 100% { background: transparent; } }
+/* Qué ver: el mapa y el buscador quedan fijos arriba; lo que se desplaza es la lista. */
+.cabeza-ideas { position: sticky; top: -22px; z-index: 3; margin: -6px -18px 0; padding: 6px 18px 10px; background: var(--fondo); display: grid; gap: 10px; }
+.mapa-ideas { height: 190px; border-radius: 14px; overflow: hidden; background: var(--carta); }
+.punto-idea { min-height: 0; min-width: 0; box-sizing: border-box; line-height: 1; width: 14px; height: 14px; border-radius: 50%; background: #8a979d; border: 2px solid #fff; box-shadow: 0 1px 3px #0005; cursor: pointer; padding: 0; }
+.punto-idea.elegida { width: 26px; height: 26px; background: var(--marca); color: var(--sobre-marca); display: grid; place-items: center; font: 700 13px ui-rounded, system-ui, sans-serif; z-index: 2; }
+.idea .video-idea { min-height: 0; padding: 4px 0; font-size: 14px; }
+.videos { display: grid; gap: 8px; }
+.video { flex-wrap: nowrap; }
+.video input { flex: 1; }
+.quitar-video { width: 40px; flex: none; }

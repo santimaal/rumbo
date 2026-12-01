@@ -308,6 +308,17 @@ export async function rutaPublica(puntos, cuando) {
   };
 }
 
+/** Paradas de transporte público a menos de `km` de un punto, de la más cercana a la más lejana. */
+export async function paradasCerca(p, km = 2) {
+  const dLat = km / 111;
+  const dLon = km / (111 * Math.cos(p.lat * Math.PI / 180));
+  const lista = await pedir('https://api.transitous.org/api/v1/map/stops', {
+    min: `${p.lat - dLat},${p.lon - dLon}`, max: `${p.lat + dLat},${p.lon + dLon}`,
+  }, 1000);
+  return (Array.isArray(lista) ? lista : []).map((s) => ({ nombre: s.name, lat: s.lat, lon: s.lon }))
+    .sort((a, b) => distanciaKm(a, p) - distanciaKm(b, p));
+}
+
 const OVERPASS = [
   'https://overpass-api.de/api/interpreter',
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',

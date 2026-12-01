@@ -2,6 +2,17 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 25,
+    cosas: [
+      '✈︎ El trayecto del aeropuerto al hotel (y del hotel al aeropuerto el último día) sale aparte, con lo que se tarda en transporte público, en taxi y andando si está cerca, su enlace para ir y el botón para verlo en el mapa.',
+      '☑️ En «Sin día» cada lugar tiene una casilla: al organizar solo se reparten los marcados y los demás se quedan como alternativas.',
+      '🔔 En un viaje compartido, el aviso de un cambio tiene «Ver»: te lleva a lo que ha cambiado, lo resalta y te dice cómo estaba antes. Si son varios, salen en una lista. Tocar el aviso del móvil también te los enseña.',
+      '🕓 «Cambios de los demás» guarda lo que han cambiado los otros en los últimos 30 días.',
+      '🗺️ En «Qué ver» hay un mapa fijo arriba con el hotel: las ideas son puntos grises y las que eliges se ponen en color con su número.',
+      '🎬 Cada lugar puede tener varios vídeos, y en «Qué ver» puedes poner los de una idea antes de añadirla.',
+    ],
+  },
+  {
     version: 24,
     cosas: [
       '✏️ Cada lugar tiene un botón para editarlo: nombre, categoría, día, tiempo, enlace, nota y también dónde está (otra dirección u otra tienda de la cadena).',

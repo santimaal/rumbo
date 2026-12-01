@@ -2,11 +2,11 @@ import {
   extraerLugares, parecido, organizar, distanciaKm, largo, extremosDelDia, minutosUtiles, enlaceLugar, enlacesRuta,
   enlaceSeguro, fotoDe, diasValidos, validarViajes, TIPOS_CONSEJO, coincide, tramosRuta, claveRuta, duracion, horarioDelDia, tiempoDe, bandera,
   empaquetar, desempaquetar, mismoViaje, actualizarViaje, CATEGORIAS, adivinarCategoria, mejorHueco,
-  ordenarDias, estanciaDe, minutosTramo, hora, agenda, datosNube, fusionar, resumenCambios,
-  atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, puntosCercanos, lejania, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede,
+  ordenarDias, estanciaDe, minutosTramo, hora, agenda, datosNube, fusionar, resumenCambios, detallarCambios, anotarCambios, videosDe,
+  atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, enlaceTrayecto, traslados, puntosCercanos, lejania, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede,
 } from './logica.js';
 import {
-  IDIOMA, buscarCiudades, buscarLugar, buscarFoto, buscarIdeas, buscarVuelo, calcularLlegada, recomendar, estiloMapa, rutaReal, rutaPublica, guardarSinConexion, CACHE_MAPAS, avisos, buscarHorarios, prevision, buscarComida, nube, escucharViaje, avisarCambio, estarEn, husoDe, cambiosDelEuro,
+  IDIOMA, paradasCerca, buscarCiudades, buscarLugar, buscarFoto, buscarIdeas, buscarVuelo, calcularLlegada, recomendar, estiloMapa, rutaReal, rutaPublica, guardarSinConexion, CACHE_MAPAS, avisos, buscarHorarios, prevision, buscarComida, nube, escucharViaje, avisarCambio, estarEn, husoDe, cambiosDelEuro,
 } from './fuentes.js';
 import { NOVEDADES } from './novedades.js';
 
@@ -98,7 +98,66 @@ function aplicarRemoto(v, actual) {
 }
 
 function avisarDeOtro(v, { suya, baseAntes }) {
-  if (suya.editadoPor !== miNombre() || !miNombre()) avisar(`${suya.editadoPor || 'Alguien'} ${resumenCambios(baseAntes, suya)} en «${v.nombre}».`);
+  if (suya.editadoPor === miNombre() && miNombre()) return;
+  const quien = suya.editadoPor || 'Alguien';
+  const cambios = detallarCambios(baseAntes, suya);
+  if (!cambios.length) {
+    avisar(`${quien} ${resumenCambios(baseAntes, suya)} en «${v.nombre}».`);
+    return;
+  }
+  anotarCambios(v, quien, cambios);
+  const entrada = v.historial.at(-1);
+  // Un cambio lleva directo a él; varios, a la lista para elegir.
+  const [uno] = cambios;
+  avisar(cambios.length === 1 ? `${quien} ${uno.texto} en «${v.nombre}».` : `${quien} ha hecho ${cambios.length} cambios en «${v.nombre}».`,
+    { texto: 'Ver', hacer: () => (cambios.length === 1 ? irACambio(v, uno) : abrirCambios(v, entrada)) });
+}
+
+/** Lista de lo que han cambiado otros (o solo una tanda); cada cambio lleva a donde está. */
+function abrirCambios(v, solo = null) {
+  const entradas = solo ? [solo] : [...v.historial].reverse();
+  const cuando = (f) => new Date(f).toLocaleString(IDIOMA, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  $('cambios-titulo').textContent = solo ? `Cambios de ${solo.quien}` : 'Cambios de los demás';
+  $('lista-cambios').replaceChildren(...(entradas.length ? entradas.map((e) => el('section', { className: 'tanda-cambios' },
+    el('h3', { textContent: `${e.quien} · ${cuando(e.fecha)}` }),
+    el('ul', {}, ...e.cambios.map((c) => el('li', {},
+      el('button', { type: 'button', className: 'cambio', onclick: () => irACambio(v, c) },
+        el('span', { textContent: c.texto }),
+        c.antes !== undefined || c.ahora !== undefined ? antesAhora(c) : null)))))) : [el('p', { className: 'tenue', textContent: 'Aún nadie ha cambiado nada en los últimos 30 días.' })]),
+    solo && v.historial.length > 1 ? boton('Ver todos los cambios', () => abrirCambios(v), 'texto') : '');
+  if (!$('dlg-cambios').open) $('dlg-cambios').showModal();
+}
+
+const antesAhora = (c) => el('small', { className: 'antes-ahora' },
+  c.antes !== undefined ? el('s', { textContent: c.antes }) : null, c.antes !== undefined && c.ahora !== undefined ? ' → ' : null,
+  c.ahora !== undefined ? el('strong', { textContent: c.ahora }) : null);
+
+/** Lleva a lo que cambió: lo enseña (aunque estuviera oculto o filtrado), lo resalta un momento y dice cómo estaba. */
+function irACambio(v, c) {
+  if ($('dlg-cambios').open) $('dlg-cambios').close();
+  if (c.pantalla === 'consejos') {
+    ir(v.id, 'consejos');
+    return;
+  }
+  const lugar = c.lugar && v.lugares.find((l) => l.id === c.lugar);
+  const dia = lugar ? lugar.dia : c.dia;
+  filtro = null;
+  if (dia !== undefined && v.ocultos.includes(dia)) {
+    v.ocultos = v.ocultos.filter((d) => d !== dia);
+    persistir();
+  }
+  if (abierto !== v.id || pantalla) ir(v.id);
+  else pintar();
+  const destino = (lugar && document.querySelector(`.parada[data-id="${CSS.escape(lugar.id)}"]`))
+    ?? (dia !== undefined && document.querySelector(`.dia[data-dia="${dia}"]`));
+  if (!destino) {
+    avisar('Eso ya no está en el viaje.');
+    return;
+  }
+  if (c.antes !== undefined || c.ahora !== undefined) destino.append(antesAhora(c));
+  destino.classList.add('resaltado');
+  destino.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => destino.classList.remove('resaltado'), 3000);
 }
 
 async function subir(id) {
@@ -570,6 +629,10 @@ function pintarViaje(v) {
         v.consejos.length ? plural(v.consejos.length, 'consejo', 'consejos') : '', v.nota ? 'nota' : '',
       ].filter(Boolean).join(' · ') || 'vacío' }),
       el('span', { ariaHidden: 'true', textContent: '›' })),
+    v.nube && v.historial.length ? el('button', { type: 'button', className: 'abrir-consejos', onclick: () => abrirCambios(v) },
+      el('span', { textContent: '🕓 Cambios de los demás' }),
+      el('small', { textContent: `último: ${v.historial.at(-1).quien}, ${new Date(v.historial.at(-1).fecha).toLocaleDateString(IDIOMA, { day: 'numeric', month: 'short' })}` }),
+      el('span', { ariaHidden: 'true', textContent: '›' })) : null,
     tarjetaHoy(v),
     botonCambio(v),
     botonSinConexion(v),
@@ -590,6 +653,7 @@ function pintarViaje(v) {
   situarPendientes(v);
   completarHorarios(v);
   completarRutas(v);
+  completarTraslados(v);
   completarTiempo(v);
   completarHuso(v);
   completarCambio(v);
@@ -727,6 +791,104 @@ async function completarRutas(v, { todos = false } = {}) {
   calculandoRutas = false;
   if (abierto === v.id) pintar();
 }
+
+// Aeropuerto ↔ hotel: se calcula en transporte público, en taxi o coche y, si está cerca, andando.
+const claveTraslado = (t) => `traslado:${claveRuta([t.desde, t.hasta])}`;
+const trasladoDe = (t) => rutas[claveTraslado(t)];
+const A_PIE_MAX = 5;
+
+/** Hora ISO para consultar el transporte público a una hora concreta (en minutos) de un día del viaje. */
+function cuandoA(v, dia, min) {
+  const f = new Date(cuandoPublico(v, dia));
+  f.setUTCHours(Math.floor(min / 60) % 24, Math.round(min % 60));
+  return f.toISOString();
+}
+
+let calculandoTraslados = false;
+async function completarTraslados(v) {
+  const pendientes = traslados(v).filter((t) => !trasladoDe(t) && !rutasFallidas.has(claveTraslado(t)));
+  if (calculandoTraslados || !pendientes.length) return;
+  calculandoTraslados = true;
+  for (const t of pendientes) {
+    const puntos = [t.desde, t.hasta];
+    // Al llegar, media hora después de aterrizar; al volver, a la hora de salir hacia el aeropuerto.
+    const hacia = t.id === 'llegada' ? (minutosDe(v.ida?.llegada) ?? 12 * 60) + 30 : salidaAeropuerto(v)?.sale ?? 10 * 60;
+    const intentar = (p) => p.catch(() => null);
+    const coche = await intentar(rutaReal(puntos, false));
+    const cuando = cuandoA(v, t.dia, hacia);
+    let publico = await intentar(rutaPublica(puntos, cuando));
+    // El punto del aeropuerto suele caer entre las pistas, lejos de las paradas: se prueba desde las de las terminales.
+    // Las que están justo en ese punto suelen ser de vuelos, no de autobús o tren.
+    if (!publico) {
+      const aeropuerto = t.id === 'llegada' ? t.desde : t.hasta;
+      const paradas = (await intentar(paradasCerca(aeropuerto)) ?? []).filter((s) => distanciaKm(s, aeropuerto) > 0.1).slice(0, 3);
+      for (const s of paradas) {
+        publico = await intentar(rutaPublica(t.id === 'llegada' ? [s, t.hasta] : [t.desde, s], cuando));
+        if (publico) break;
+      }
+    }
+    const pie = distanciaKm(t.desde, t.hasta) <= A_PIE_MAX ? await intentar(rutaReal(puntos, true)) : null;
+    if (coche || publico || pie) rutas[claveTraslado(t)] = { coche, publico, pie };
+    else rutasFallidas.add(claveTraslado(t));
+  }
+  try {
+    localStorage.setItem(CLAVE_RUTAS, JSON.stringify(rutas));
+  } catch { /* sin espacio: se recalculan la próxima vez */ }
+  calculandoTraslados = false;
+  if (abierto === v.id) pintar();
+}
+
+const minutosDe = (h) => (/^\d{2}:\d{2}$/.test(h ?? '') ? Number(h.slice(0, 2)) * 60 + Number(h.slice(3)) : null);
+const nombreAeropuerto = (a) => `aeropuerto${a.iata ? ` (${a.iata})` : ''}`;
+
+/** Tarjeta con el trayecto entre el aeropuerto y el hotel: cada forma de ir con su tiempo y su enlace, y verlo en el mapa. */
+function tarjetaTraslado(v, t) {
+  const llega = t.id === 'llegada';
+  const titulo = llega ? `✈︎ Del ${nombreAeropuerto(t.desde)} a ${t.hasta.nombre}` : `🏨 De ${t.desde.nombre} al ${nombreAeropuerto(t.hasta)}`;
+  const calculado = trasladoDe(t);
+  const km = distanciaKm(t.desde, t.hasta);
+  const formas = [
+    ['publico', '🚇 Transporte público'],
+    ['coche', '🚕 Taxi o coche'],
+    ['pie', '🚶 Andando'],
+  ].flatMap(([modo, nombre]) => {
+    const r = calculado?.[modo];
+    // Sin ruta calculada, el coche y el transporte público se estiman; andando solo si está cerca.
+    // Si no hay horarios de transporte público, queda el enlace para mirarlo en la app de mapas.
+    if (!r && modo === 'publico' && calculado) {
+      return [el('li', { className: 'forma' },
+        el('span', {}, el('strong', { textContent: nombre }), el('small', { textContent: 'Sin horarios aquí: míralo en la app de mapas' })),
+        enlace('Ir', enlaceTrayecto(appMapas(), t.desde, t.hasta, modo)))];
+    }
+    if (!r && (calculado || modo === 'pie')) return [];
+    const min = r ? r.min : minutosTramo(t.desde, t.hasta, modo);
+    const detalle = r?.piernas?.[0]?.lineas || (r ? kmTexto(r.km) : `${kmTexto(km)} en línea recta`);
+    return [el('li', { className: 'forma' },
+      el('span', {}, el('strong', { textContent: `${nombre} · ${r ? '' : '~'}${duracion(min)}` }), el('small', { textContent: detalle })),
+      enlace('Ir', enlaceTrayecto(appMapas(), t.desde, t.hasta, modo)))];
+  });
+  return el('section', { className: 'traslado', ariaLabel: titulo },
+    el('div', { className: 'fila' },
+      el('strong', { className: 'titulo-traslado', textContent: titulo }),
+      v.lugares.length ? boton('Ver en el mapa', () => verTraslado(t), 'texto') : null),
+    calculado ? null : el('small', { className: 'tenue', textContent: navigator.onLine ? 'Calculando los trayectos…' : 'Tiempos aproximados: sin conexión.' }),
+    el('ul', { className: 'formas' }, ...formas));
+}
+
+/** Encuadra en el mapa de arriba el trayecto aeropuerto ↔ hotel. */
+function verTraslado(t) {
+  const div = $('mapa');
+  if (!mapa || !div) return;
+  div.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const linea = lineaTraslado(t);
+  const limites = linea.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(linea[0], linea[0]));
+  mapa.fitBounds(limites, { padding: 40, maxZoom: 15 });
+}
+
+const lineaTraslado = (t) => {
+  const r = trasladoDe(t);
+  return (r?.coche ?? r?.publico ?? r?.pie)?.linea ?? [[t.desde.lon, t.desde.lat], [t.hasta.lon, t.hasta.lat]];
+};
 
 let buscandoHorarios = false;
 async function completarHorarios(v) {
@@ -1100,7 +1262,11 @@ function seccionDia(v, dia, lugares) {
     rutas.length ? el('div', { className: 'fila rutas' },
       ...rutas.map(({ href, modo }, i) => enlace(`${MODOS[modo]} ${rutas.length > 1 ? `Ruta ${i + 1}` : 'Ruta'}`, href, 'boton ruta'))) : null,
     el('small', { textContent: resumen }),
+    dia ? null : el('p', { className: 'tenue ayuda-sin-dia', textContent: lugares.some((l) => l.organizar)
+      ? `${plural(lugares.filter((l) => l.organizar).length, 'marcado se repartirá', 'marcados se repartirán')} al pulsar Organizar; el resto se queda aquí como alternativa.`
+      : 'Marca los que quieras repartir entre los días al pulsar Organizar; los demás se quedan aquí como alternativas.' }),
     ...lineaVuelo(v, dia),
+    ...traslados(v).filter((t) => t.dia === dia).map((t) => tarjetaTraslado(v, t)),
     dia ? nota(v.notasDia[dia], `Nota del día ${dia}`, ponerNota) : null,
     el('ol', { className: 'paradas' },
       ends.inicio && lugares.length ? extremo(v, ends.inicio) : null,
@@ -1293,11 +1459,55 @@ function avisoComida(v, dia, comida, l) {
       boton('Buscar sitio', () => abrirComer(v, dia, 'comida'), 'texto')));
 }
 
+/** Un botón por vídeo del lugar: «🎬 Vídeo» si hay uno, «🎬 1», «🎬 2»… si hay varios. */
+function botonesVideo(l) {
+  const { videos } = videosDe(l);
+  return videos.map((u, i) => {
+    const b = enlace(videos.length > 1 ? `🎬 ${i + 1}` : '🎬 Vídeo', u);
+    b.ariaLabel = `Vídeo ${videos.length > 1 ? `${i + 1} ` : ''}de ${l.nombre}`;
+    return b;
+  });
+}
+
+/**
+ * Campos para pegar enlaces de vídeos (uno por fila, con su botón de quitar y otro para añadir más) dentro de
+ * `caja`. Devuelve una función que da los enlaces válidos escritos.
+ */
+function campoVideos(caja, videos, nombre) {
+  const fila = (valor = '') => {
+    const campo = el('input', { type: 'url', inputMode: 'url', placeholder: 'https://www.tiktok.com/…', autocomplete: 'off', value: valor, ariaLabel: `Enlace de vídeo de ${nombre}` });
+    const quitar = boton('✕', () => { nodo.remove(); if (!caja.querySelector('input')) caja.prepend(fila()); }, 'texto quitar-video');
+    quitar.ariaLabel = 'Quitar este vídeo';
+    const nodo = el('div', { className: 'fila video' }, campo, quitar);
+    return nodo;
+  };
+  const mas = boton('+ Añadir otro vídeo', () => {
+    const nueva = fila();
+    mas.before(nueva);
+    nueva.querySelector('input').focus();
+  }, 'texto');
+  caja.replaceChildren(...(videos.length ? videos : ['']).map(fila), mas);
+  return () => [...caja.querySelectorAll('input')].map((c) => enlaceSeguro(c.value.trim())).filter(Boolean);
+}
+
+/** En «Sin día», la casilla para que Organizar lo reparta entre los días; sin marcar se queda como alternativa. */
+function casillaOrganizar(l) {
+  return el('label', { className: 'marcar-organizar', title: 'Repartirlo entre los días al organizar' },
+    el('input', {
+      type: 'checkbox', checked: l.organizar === true, ariaLabel: `Repartir ${l.nombre} entre los días al organizar`,
+      onchange: (e) => {
+        l.organizar = e.target.checked;
+        guardar();
+      },
+    }));
+}
+
 function parada(v, l, i, hermanos, llegada = null, horas = null) {
   const mover = el('select', {
     ariaLabel: `Día de ${l.nombre}`,
     onchange: (e) => {
       l.dia = Number(e.target.value);
+      l.organizar = false;
       v.lugares = [...v.lugares.filter((x) => x !== l), l];
       guardar();
     },
@@ -1317,7 +1527,7 @@ function parada(v, l, i, hermanos, llegada = null, horas = null) {
   const ponerNota = (t) => { l.nota = t; };
   const asa = el('button', { type: 'button', className: 'asa', textContent: '⠿', ariaLabel: `Arrastrar ${l.nombre}`, title: 'Arrastra para mover' });
   const li = el('li', { className: 'parada' },
-    el('b', { textContent: i + 1 }),
+    l.dia ? el('b', { textContent: i + 1 }) : casillaOrganizar(l),
     asa,
     lineaTramo(llegada),
     el('div', { className: 'ficha' },
@@ -1328,7 +1538,7 @@ function parada(v, l, i, hermanos, llegada = null, horas = null) {
     nota(l.nota, `Nota de ${l.nombre}`, ponerNota),
     el('div', { className: 'fila' },
       enlace('Ir', comoIr(l)),
-      l.enlace ? enlace('Vídeo', l.enlace) : null,
+      ...botonesVideo(l),
       mover, i ? subir : null,
       botonIcono('editar', `Editar ${l.nombre}`, () => editarLugar(v, l)),
       quitar));
@@ -1357,14 +1567,14 @@ function avisoSede(v, l) {
 function editarLugar(v, l) {
   const f = $('form-lugar');
   f.reset();
-  const { nombre, tipo, dia, estancia, enlace: campoEnlace, nota: campoNota, busca } = f.elements;
+  const { nombre, tipo, dia, estancia, nota: campoNota, busca } = f.elements;
   nombre.value = l.nombre;
   tipo.replaceChildren(...CATEGORIAS.map((c) => el('option', { value: c.id, textContent: `${c.icono} ${c.nombre}`, selected: c.id === l.tipo })));
   dia.replaceChildren(...Array.from({ length: v.dias + 1 }, (_, d) => el('option', { value: d, textContent: d ? `Día ${d}` : 'Sin día', selected: d === l.dia })));
   const tiempo = estanciaDe(l);
   estancia.replaceChildren(...[...new Set([...ESTANCIAS, tiempo])].sort((a, b) => a - b)
     .map((n) => el('option', { value: n, textContent: duracion(n), selected: n === tiempo })));
-  campoEnlace.value = l.enlace ?? '';
+  const leerVideos = campoVideos($('lugar-videos'), videosDe(l).videos, l.nombre);
   campoNota.value = l.nota ?? '';
   busca.value = l.nombre;
   $('lugar-donde').textContent = l.direccion || 'Sin dirección';
@@ -1444,7 +1654,7 @@ function editarLugar(v, l) {
     l.tipo = tipo.value;
     // Si no se toca, el tiempo sigue al de la categoría.
     if (Number(estancia.value) !== tiempo) l.estancia = Number(estancia.value);
-    l.enlace = enlaceSeguro(campoEnlace.value.trim());
+    Object.assign(l, videosDe({ videos: leerVideos() }));
     l.nota = campoNota.value.trim();
     const nuevoDia = Number(dia.value);
     if (nuevoDia !== l.dia) {
@@ -1581,6 +1791,18 @@ async function pintarMapa(div, v) {
       .setPopup(new maplibregl.Popup({ offset: 16, closeButton: false }).setDOMContent(el('strong', { textContent: l.nombre })))
       .addTo(este);
   }));
+  // Aeropuerto ↔ hotel: aparte de las rutas de los días, en gris y a trazos, con el avión en cada aeropuerto.
+  const idas = traslados(v);
+  const aeropuertos = new Map(idas.map((t) => (t.id === 'llegada' ? t.desde : t.hasta)).map((a) => [`${a.lat},${a.lon}`, a]));
+  for (const a of aeropuertos.values()) {
+    new maplibregl.Marker({ element: el('div', { className: 'pin aeropuerto', textContent: '✈︎', title: a.nombre }) }).setLngLat([a.lon, a.lat])
+      .setPopup(new maplibregl.Popup({ offset: 16, closeButton: false }).setDOMContent(el('strong', { textContent: a.nombre }))).addTo(este);
+  }
+  este.on('load', () => idas.forEach((t) => {
+    const id = `traslado-${t.id}`;
+    este.addSource(id, { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: lineaTraslado(t) } } });
+    este.addLayer({ id, type: 'line', source: id, layout: { 'line-join': 'round' }, paint: { 'line-color': color(0), 'line-width': 4, 'line-dasharray': [2, 1.5] } });
+  }));
   for (const h of v.hoteles) {
     new maplibregl.Marker({ element: el('div', { className: 'pin hotel', textContent: 'H', title: h.nombre }) }).setLngLat([h.lon, h.lat])
       .setPopup(new maplibregl.Popup({ offset: 16, closeButton: false }).setDOMContent(el('strong', { textContent: h.nombre }))).addTo(este);
@@ -1714,8 +1936,19 @@ async function abrirComer(v, dia, inicial = null) {
 }
 
 async function organizarViaje(v) {
+  const sueltos = v.lugares.filter((l) => !l.dia);
+  const marcados = sueltos.filter((l) => l.organizar).length;
+  if (!v.lugares.some((l) => l.dia) && !marcados) {
+    avisar('Marca en «Sin día» los lugares que quieras repartir entre los días.');
+    return;
+  }
+  const quedan = sueltos.length - marcados;
   const como = await preguntar('¿Cómo lo organizo?', [
-    { texto: '🗺️ Todo el viaje', detalle: 'La ruta más corta: reparte los lugares entre los días y puede cambiarlos de día', valor: 'todo' },
+    {
+      texto: '🗺️ Todo el viaje',
+      detalle: `La ruta más corta: reparte los lugares entre los días y puede cambiarlos de día${quedan ? `. ${plural(quedan, 'alternativa sin marcar se queda', 'alternativas sin marcar se quedan')} en «Sin día»` : ''}`,
+      valor: 'todo',
+    },
     v.lugares.some((l) => l.dia) ? { texto: '📅 Cada día por separado', detalle: 'Solo ordena las paradas de cada día; ninguna cambia de día', valor: 'dias' } : null,
   ]);
   if (!como) return;
@@ -1726,9 +1959,9 @@ async function organizarViaje(v) {
 function anadir(v, nuevos) {
   const sinOrganizar = v.lugares.every((l) => !l.dia);
   v.lugares.push(...nuevos.map((l) => ({
-    enlace: '', nota: '', ...l, tipo: l.tipo || adivinarCategoria(`${l.nombre} ${l.direccion ?? ''}`), id: crypto.randomUUID(), dia: 0,
+    nota: '', ...l, ...videosDe(l), tipo: l.tipo || adivinarCategoria(`${l.nombre} ${l.direccion ?? ''}`), id: crypto.randomUUID(), dia: 0,
   })));
-  if (sinOrganizar) v.lugares = organizar(v, conPuesta(v));
+  if (sinOrganizar) v.lugares = organizar(v, { ...conPuesta(v), todos: true });
   guardar();
 }
 
@@ -1775,7 +2008,7 @@ async function situarPendientes(v) {
     vigente.lugares.push(...situados);
     vigente.porSituar = [];
     // Si no traían días, se reparten como al pulsar Organizar.
-    if (sinDias && vigente.lugares.length && vigente.lugares.every((l) => !l.dia)) vigente.lugares = organizar(vigente, conPuesta(vigente));
+    if (sinDias && vigente.lugares.length && vigente.lugares.every((l) => !l.dia)) vigente.lugares = organizar(vigente, { ...conPuesta(vigente), todos: true });
     avisar([
       situados.length ? `Situados en el mapa ${plural(situados.length, 'lugar nuevo', 'lugares nuevos')}.` : '',
       perdidos.length ? `No encontré: ${perdidos.join(', ')}.` : '',
@@ -1998,9 +2231,23 @@ async function abrirIdeas(v) {
   const aceptar = $('anadir-ideas');
   const elegidas = new Set();
   const tarjetas = new Map();
+  // En el mapa: cada idea es un punto gris; las elegidas, en color y con su número (el orden en que se eligieron).
+  const puntos = new Map();
+  let mapaIdeas = null;
+  const pintarPuntos = () => {
+    const orden = [...elegidas];
+    for (const [idea, { nodo }] of puntos) {
+      const n = orden.indexOf(idea) + 1;
+      nodo.classList.toggle('elegida', n > 0);
+      nodo.textContent = n || '';
+      nodo.hidden = Boolean(tarjetas.get(idea)?.hidden) && !n;
+      nodo.ariaLabel = `${idea.nombre}${n ? `, elegida (${n})` : ''}`;
+    }
+  };
   const contar = () => {
     aceptar.disabled = !elegidas.size;
     aceptar.textContent = elegidas.size ? `Añadir ${plural(elegidas.size, 'lugar', 'lugares')}` : 'Añadir';
+    pintarPuntos();
   };
   const repetida = (i, otros) => otros.some((l) => parecido(l.nombre, i.nombre) >= 0.5 && distanciaKm(l, i) < 0.5);
 
@@ -2013,11 +2260,25 @@ async function abrirIdeas(v) {
     };
     const ver = enlace('↗', enlaceLugar(appMapas(), idea, v.destino), 'ver');
     ver.ariaLabel = `Ver ${idea.nombre} en el mapa, con valoraciones`;
+    // Un TikTok o un reel de ese sitio: va con él al añadirlo (y lo deja elegido).
+    const video = boton('', () => pedirVideos(idea, () => {
+      rotularVideo();
+      if (idea.videos.length && !marca.checked) {
+        marca.checked = true;
+        marca.onchange();
+      }
+    }), 'texto video-idea');
+    const rotularVideo = () => {
+      const n = idea.videos?.length ?? 0;
+      video.textContent = n ? `🎬 ${plural(n, 'vídeo', 'vídeos')}` : '🎬 + Vídeo';
+      video.ariaLabel = `Vídeos de ${idea.nombre}`;
+    };
+    rotularVideo();
     return el('div', { className: 'idea' },
       el('label', {}, marca,
         idea.foto ? el('img', { src: fotoDe(idea.foto, 330), alt: '', loading: 'lazy', decoding: 'async' }) : el('span', { className: 'sinfoto', textContent: idea.nombre.charAt(0) }),
         el('span', { textContent: idea.nombre }), el('small', { textContent: idea.direccion })),
-      ver);
+      video, ver);
   };
   const poner = (idea, hallada) => {
     if (repetida(idea, v.lugares) || repetida(idea, [...tarjetas.keys()])) return;
@@ -2025,6 +2286,25 @@ async function abrirIdeas(v) {
     tarjetas.set(idea, nodo);
     nodo.hallada = hallada;
     lista.append(nodo);
+    ponerPunto(idea, nodo);
+  };
+  // Tocar un punto del mapa es como tocar su tarjeta: la elige o la quita, y la enseña en la lista.
+  const ponerPunto = (idea, tarjetaIdea) => {
+    if (!mapaIdeas || puntos.has(idea)) return;
+    const nodo = el('button', { type: 'button', className: 'punto-idea', title: idea.nombre });
+    nodo.onclick = (e) => {
+      e.stopPropagation();
+      const marca = tarjetaIdea.querySelector('input');
+      marca.checked = !marca.checked;
+      marca.onchange();
+      tarjetaIdea.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+    puntos.set(idea, { nodo, marcador: new maplibregl.Marker({ element: nodo }).setLngLat([idea.lon, idea.lat]).addTo(mapaIdeas) });
+    pintarPuntos();
+  };
+  const quitarPunto = (idea) => {
+    puntos.get(idea)?.marcador.remove();
+    puntos.delete(idea);
   };
   // Lo elegido nunca se oculta ni se borra al cambiar la búsqueda.
   const filtrar = (texto) => {
@@ -2033,8 +2313,10 @@ async function abrirIdeas(v) {
       if (nodo.hallada && !elegidas.has(idea)) {
         nodo.remove();
         tarjetas.delete(idea);
+        quitarPunto(idea);
       } else nodo.hidden = !encaja && !elegidas.has(idea);
     }
+    pintarPuntos();
   };
   const buscar = async (texto) => {
     const turno = ++consultaBusqueda;
@@ -2044,6 +2326,7 @@ async function abrirIdeas(v) {
       const halladas = zona ? await buscarIdeas(texto, zona, v.destino) : [];
       if (turno !== consultaBusqueda || esta !== consultaIdeas) return;
       halladas.forEach((i) => poner(i, true));
+      encuadrar(halladas);
       const visibles = [...tarjetas].some(([i, n]) => !n.hidden && !elegidas.has(i));
       estado.textContent = visibles ? '' : 'No encuentro ese sitio, o ya está en tu viaje.';
     } catch {
@@ -2062,10 +2345,20 @@ async function abrirIdeas(v) {
   };
   $('ideas-titulo').textContent = `Qué ver en ${v.destino.split(',')[0]}`;
   $('form-ideas').onsubmit = () => anadir(v, [...elegidas]);
-  contar();
   lista.replaceChildren();
   estado.textContent = 'Buscando los lugares más conocidos…';
   if (!$('dlg-ideas').open) $('dlg-ideas').showModal();
+  mapaIdeas = await crearMapaIdeas(v);
+  if (esta !== consultaIdeas) return;
+  for (const [i, n] of tarjetas) ponerPunto(i, n);
+  // Encuadra las ideas que se ven y los hoteles, para saber qué queda cerca.
+  function encuadrar(lista2) {
+    const sitios = [...lista2, ...elegidas, ...v.hoteles].filter((p) => Number.isFinite(p?.lat));
+    if (!mapaIdeas || !sitios.length) return;
+    const limites = sitios.reduce((b, p) => b.extend([p.lon, p.lat]), new maplibregl.LngLatBounds([sitios[0].lon, sitios[0].lat], [sitios[0].lon, sitios[0].lat]));
+    mapaIdeas.fitBounds(limites, { padding: 24, maxZoom: 15, duration: 0 });
+  }
+  contar();
   let ideas;
   try {
     const zona = await zonaDe(v);
@@ -2078,6 +2371,7 @@ async function abrirIdeas(v) {
   }
   if (esta !== consultaIdeas) return;
   ideas.forEach((i) => poner(i, false));
+  encuadrar(ideas);
   filtrar(campo.value.trim());
   if (!campo.value) estado.textContent = tarjetas.size ? '' : 'No tengo más ideas para esta zona. Usa el buscador.';
 }
@@ -2093,7 +2387,45 @@ $('dlg-ideas').onclose = () => {
   consultaIdeas++;
   clearTimeout(pulsacionIdeas);
   $('ideas').replaceChildren();
+  mapaDeIdeas?.remove();
+  mapaDeIdeas = null;
 };
+
+let mapaDeIdeas = null;
+/** El mapa pequeño de «Qué ver», con los hoteles; null si no se puede cargar (sin conexión). */
+async function crearMapaIdeas(v) {
+  mapaDeIdeas?.remove();
+  mapaDeIdeas = null;
+  const div = $('mapa-ideas');
+  div.replaceChildren();
+  div.hidden = false;
+  try {
+    const centro = v.hoteles[0] ?? v.zona ?? v.lugares[0];
+    mapaDeIdeas = new maplibregl.Map({
+      container: div, style: await estiloMapa(oscuro()), center: centro ? [centro.lon, centro.lat] : [0, 0], zoom: centro ? 12 : 1,
+      attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false,
+    });
+  } catch {
+    div.hidden = true;
+    return null;
+  }
+  for (const h of v.hoteles) {
+    new maplibregl.Marker({ element: el('div', { className: 'pin hotel', textContent: 'H', title: h.nombre }) }).setLngLat([h.lon, h.lat]).addTo(mapaDeIdeas);
+  }
+  mapaDeIdeas.once('load', () => div.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
+  return mapaDeIdeas;
+}
+
+/** Hoja para poner los vídeos de una idea antes de añadirla; `listo` se llama al guardarlos. */
+function pedirVideos(idea, listo) {
+  $('videos-titulo').textContent = `Vídeos de ${idea.nombre}`;
+  const leer = campoVideos($('ideas-videos'), idea.videos ?? [], idea.nombre);
+  $('form-videos').onsubmit = () => {
+    idea.videos = leer();
+    listo();
+  };
+  $('dlg-videos').showModal();
+}
 
 let borrador = null;
 let pendientes = 0;
@@ -2380,7 +2712,7 @@ $('form-lugares').onsubmit = (e) => {
 };
 document.querySelectorAll('[data-cerrar]').forEach((b) => { b.onclick = () => b.closest('dialog').close(); });
 // Las hojas en las que solo se elige algo se cierran tocando fuera, como en el resto de apps.
-for (const id of ['dlg-elegir', 'dlg-ajustes', 'dlg-comer', 'dlg-compartir', 'dlg-novedades', 'dlg-cambio', 'dlg-enlace']) {
+for (const id of ['dlg-elegir', 'dlg-ajustes', 'dlg-comer', 'dlg-compartir', 'dlg-novedades', 'dlg-cambio', 'dlg-enlace', 'dlg-cambios']) {
   $(id).addEventListener('click', (e) => {
     if (e.target !== e.currentTarget) return;
     const r = e.currentTarget.getBoundingClientRect();
@@ -2639,9 +2971,10 @@ async function aquiOEnLaApp(hash) {
 
 async function recibirViaje(hash = location.hash) {
   if (!/^#(v|viaje)=/.test(hash) || !(await aquiOEnLaApp(hash))) return;
-  const [, codigo] = /^#v=([a-z0-9]{8,40})$/.exec(hash) ?? [];
+  // «&cambios» viene de tocar un aviso: además de abrir el viaje, se enseña lo que ha cambiado.
+  const [, codigo, cambios] = /^#v=([a-z0-9]{8,40})(&cambios)?$/.exec(hash) ?? [];
   if (codigo) {
-    recibirCompartido(codigo);
+    recibirCompartido(codigo, { cambios: Boolean(cambios) });
     return;
   }
   const [, paquete] = /^#viaje=([\w-]+)$/.exec(hash) ?? [];
@@ -2692,12 +3025,13 @@ function abrirEnlaceCompartido(sugerido = '') {
   $('dlg-enlace').showModal();
 }
 
-async function recibirCompartido(codigo) {
+async function recibirCompartido(codigo, { cambios = false } = {}) {
   history.replaceState(null, '', location.pathname);
   const mio = viajes.find((x) => x.nube?.id === codigo);
   if (mio) {
     ir(mio.id);
-    bajar(mio.id);
+    await bajar(mio.id);
+    if (cambios && mio.historial.length) abrirCambios(mio, mio.historial.at(-1));
     return;
   }
   let actual;
@@ -2855,6 +3189,6 @@ renovarAvisos();
 setTimeout(preguntarAvisos, 1200);
 // Al tocar un aviso con la app ya abierta, el service worker pide abrir ese viaje.
 navigator.serviceWorker?.addEventListener('message', (e) => {
-  if (/^[a-z0-9]{8,40}$/.test(e.data?.abrir ?? '')) recibirCompartido(e.data.abrir);
+  if (/^[a-z0-9]{8,40}$/.test(e.data?.abrir ?? '')) recibirCompartido(e.data.abrir, { cambios: e.data.cambios === true });
 });
 enseñarNovedades();

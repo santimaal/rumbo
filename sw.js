@@ -1,4 +1,4 @@
-const CACHE = 'rumbo-24';
+const CACHE = 'rumbo-25';
 const MAPLIBRE = 'https://unpkg.com/maplibre-gl@5.24.1/dist/';
 const QR = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
 const ARCHIVOS = ['./', 'estilo.css', 'app.js', 'logica.js', 'fuentes.js', 'novedades.js', 'manifest.webmanifest', 'icono-180.png', `${MAPLIBRE}maplibre-gl.js`, `${MAPLIBRE}maplibre-gl.css`];
@@ -11,7 +11,7 @@ self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((claves)
 )).then(() => self.clients.claim())));
 
 // Avisos de cambios en viajes compartidos: se enseñan en el centro de notificaciones, uno por viaje (el nuevo
-// sustituye al anterior). Al tocarlo se abre ese viaje.
+// sustituye al anterior). Al tocarlo se abre ese viaje con la lista de lo que ha cambiado.
 self.addEventListener('push', (e) => {
   let d = {};
   try {
@@ -30,10 +30,10 @@ self.addEventListener('notificationclick', (e) => {
     const [abierta] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     if (abierta) {
       await abierta.focus();
-      if (viaje) abierta.postMessage({ abrir: viaje });
+      if (viaje) abierta.postMessage({ abrir: viaje, cambios: true });
       return;
     }
-    await self.clients.openWindow(new URL(viaje ? `./#v=${viaje}` : './', self.registration.scope).href);
+    await self.clients.openWindow(new URL(viaje ? `./#v=${viaje}&cambios` : './', self.registration.scope).href);
   })());
 });
 

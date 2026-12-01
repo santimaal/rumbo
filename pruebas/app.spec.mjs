@@ -1015,7 +1015,8 @@ test('cambios a la vez en dos móviles se juntan y se avisa de quién cambió qu
     const d = falsa.viajes.get('prueba0001').datos;
     return `${d.consejos.length} consejo, ${d.lugares.map((l) => l.nombre).join('+')}`;
   }, { timeout: 15000 }).toBe('1 consejo, Coliseo');
-  await expect(a.locator('#aviso')).toContainText('Marta ha añadido 1 consejo en «Roma»');
+  await expect(a.locator('#aviso')).toContainText('Marta ha añadido el consejo «Supplì en Trastevere» en «Roma».');
+  await expect(a.locator('#aviso').getByRole('button', { name: 'Ver' })).toBeVisible();
   // Mientras Marta está en Notas y consejos del mismo viaje, Santi la ve dentro.
   await expect(a.locator('#presentes')).toHaveText(' · 👀 Marta también está aquí');
   await expect(a.getByRole('button', { name: /Notas y consejos.*1 consejo/ })).toBeVisible({ timeout: 10000 });
@@ -1074,14 +1075,14 @@ test('los lugares que el asistente no pudo situar los sitúa la app al abrir el 
 test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje()], { novedadesVistas: false });
-  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '23'); sessionStorage.setItem('vista', '1'); } });
+  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '24'); sessionStorage.setItem('vista', '1'); } });
   await page.goto('/');
   const ventana = page.getByRole('dialog', { name: /Novedades de Rumbo/ });
   await expect(ventana).toBeVisible();
   // Con una sola versión no hay título por versión, ni restos como «null».
-  await expect(ventana).toContainText('Cada lugar tiene un botón para editarlo');
+  await expect(ventana).toContainText('trayecto del aeropuerto al hotel');
   await expect(ventana).not.toContainText('null');
-  await expect(ventana).not.toContainText('explican qué ha cambiado');
+  await expect(ventana).not.toContainText('Cada lugar tiene un botón para editarlo');
   await ventana.getByRole('button', { name: 'Entendido' }).click();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Rumbo' })).toBeVisible();
@@ -1089,7 +1090,7 @@ test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) 
   // Desde Ajustes se pueden volver a ver.
   await page.getByRole('button', { name: 'Ajustes' }).click();
   await page.getByRole('button', { name: 'Ver novedades' }).click();
-  await expect(ventana).toContainText('explican qué ha cambiado');
+  await expect(ventana).toContainText('Cada lugar tiene un botón para editarlo');
 });
 
 test('a quien estrena la app no se le enseñan novedades', async ({ page }) => {
@@ -1251,7 +1252,7 @@ test('un lugar se edita entero y avisa si otra tienda de la cadena queda más ce
   await hoja.getByLabel('Buscar otra dirección o tienda').fill('Sephora Palladium');
   await hoja.getByRole('button', { name: 'Buscar', exact: true }).click();
   await hoja.getByText('náměstí Republiky 1, Praha, Česko').click();
-  await hoja.getByLabel('Enlace o vídeo (opcional)').fill('https://www.tiktok.com/@x/video/1');
+  await hoja.getByLabel('Enlace de vídeo de Sephora').fill('https://www.tiktok.com/@x/video/1');
   await hoja.getByLabel('Nota').fill('Dentro del Palladium');
   await hoja.getByRole('button', { name: 'Guardar' }).click();
   const [l] = (await guardados(page))[0].lugares;
@@ -1352,4 +1353,124 @@ test('se puede ver solo un día y volver a verlos todos', async ({ page }) => {
   await expect(page.locator('.aviso-solo')).toHaveCount(0);
   await expect(page.locator('.parada', { hasText: 'Coliseo' })).toBeVisible();
   await expect(page.locator('.parada', { hasText: 'Vaticano' })).toBeVisible();
+});
+
+test('en «Sin día» solo se reparten al organizar los marcados; los demás se quedan como alternativas', async ({ page }) => {
+  await sinRed(page);
+  await sembrar(page, [viaje({ lugares: [
+    lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('p', 'Panteón', 41.8986, 12.4769, 0), lugar('f', 'Foro Romano', 41.8925, 12.4853, 0),
+    lugar('v', 'Museos Vaticanos', 41.9065, 12.4536, 0)] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  const sinDia = page.locator('.dia').first();
+  await expect(sinDia).toContainText('Marca los que quieras repartir');
+  await page.getByLabel('Repartir Panteón entre los días al organizar').check();
+  await expect(sinDia).toContainText('1 marcado se repartirá al pulsar Organizar');
+  await page.getByRole('button', { name: 'Organizar' }).click();
+  await expect(page.getByRole('button', { name: /Todo el viaje/ })).toContainText('2 alternativas sin marcar se quedan en «Sin día»');
+  await page.getByRole('button', { name: /Todo el viaje/ }).click();
+  await expect.poll(async () => (await guardados(page))[0].lugares.find((l) => l.id === 'p').dia).toBeGreaterThan(0);
+  const tras = (await guardados(page))[0].lugares;
+  expect(tras.find((l) => l.id === 'f').dia).toBe(0);
+  expect(tras.find((l) => l.id === 'v').dia).toBe(0);
+  expect(tras.find((l) => l.id === 'p').organizar).toBeFalsy();
+});
+
+test('sin nada repartido ni marcado, organizar pide marcar los lugares', async ({ page }) => {
+  await sinRed(page);
+  await sembrar(page, [viaje({ lugares: [lugar('p', 'Panteón', 41.8986, 12.4769, 0), lugar('f', 'Foro Romano', 41.8925, 12.4853, 0)] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  await page.getByRole('button', { name: 'Organizar' }).click();
+  await expect(page.locator('#aviso')).toContainText('Marca en «Sin día» los lugares');
+});
+
+test('el trayecto del aeropuerto al hotel y del hotel al aeropuerto va aparte, con cada forma de ir', async ({ page }) => {
+  await sinRed(page);
+  const prg = { iata: 'PRG', nombre: 'Václav Havel', ciudad: 'Praga', lat: 50.1008, lon: 14.26 };
+  await sembrar(page, [viaje({
+    nombre: 'Praga', destino: 'Praga, Chequia', pais: 'CZ', zona: PRAGA, dias: 2,
+    hoteles: [{ nombre: 'Bílá Labuť', lat: 50.0905, lon: 14.4290, desde: 1 }],
+    ida: { numero: 'IB2', llegada: '10:00', hasta: prg }, vuelta: { numero: 'IB1', salida: '18:00', desde: prg },
+    lugares: [lugar('a', 'Karlův most', 50.0865, 14.4114, 1), lugar('b', 'Petřín', 50.0833, 14.3950, 2)],
+  })]);
+  await page.goto('/');
+  await page.getByText('Praga', { exact: true }).click();
+  const [d1, d2] = [0, 1].map((i) => page.locator('.dia').nth(i));
+  const llegada = d1.locator('.traslado');
+  await expect(llegada).toContainText('✈︎ Del aeropuerto (PRG) a Bílá Labuť');
+  await expect(llegada).toContainText('🚇 Transporte público · 13 min');
+  await expect(llegada).toContainText('Metro A');
+  await expect(llegada).toContainText('🚕 Taxi o coche · 15 min');
+  await expect(llegada.getByRole('link', { name: 'Ir' }).first()).toHaveAttribute('href', /travelmode=transit/);
+  await expect(d2.locator('.traslado')).toContainText('🏨 De Bílá Labuť al aeropuerto (PRG)');
+  // No se mezcla con la ruta del día, que sigue saliendo del hotel.
+  await expect(d1.locator('.paradas .extremo').first()).toContainText('Bílá Labuť');
+  await expect(llegada.getByRole('button', { name: 'Ver en el mapa' })).toBeVisible();
+});
+
+test('un lugar puede tener varios vídeos', async ({ page }) => {
+  await sinRed(page);
+  await sembrar(page, [viaje({ lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1, { enlace: 'https://www.tiktok.com/@a/video/1' })] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  const parada = page.locator('.parada', { hasText: 'Coliseo' });
+  await expect(parada.getByRole('link', { name: 'Vídeo de Coliseo' })).toHaveAttribute('href', 'https://www.tiktok.com/@a/video/1');
+  await parada.getByRole('button', { name: 'Editar Coliseo' }).click();
+  const hoja = page.getByRole('dialog', { name: 'Editar lugar' });
+  await hoja.getByRole('button', { name: '+ Añadir otro vídeo' }).click();
+  await hoja.getByLabel('Enlace de vídeo de Coliseo').last().fill('https://www.instagram.com/reel/2');
+  await hoja.getByRole('button', { name: 'Guardar' }).click();
+  await expect(parada.getByRole('link', { name: 'Vídeo 2 de Coliseo' })).toHaveAttribute('href', 'https://www.instagram.com/reel/2');
+  const [l] = (await guardados(page))[0].lugares;
+  expect(l.videos).toEqual(['https://www.tiktok.com/@a/video/1', 'https://www.instagram.com/reel/2']);
+  expect(l.enlace).toBe('https://www.tiktok.com/@a/video/1');
+});
+
+test('en Qué ver se le puede poner un vídeo a una idea y va con ella al añadirla', async ({ page }) => {
+  await sinRed(page);
+  await page.route('https://photon.komoot.io/**', (r) => r.fulfill({ json: { features: [{
+    type: 'Feature', geometry: { coordinates: [12.4699, 41.8892] },
+    properties: { name: 'Da Enzo', street: 'Via dei Vascellari', city: 'Roma', country: 'Italia', osm_key: 'amenity', osm_value: 'restaurant' },
+  }] } }));
+  await sembrar(page, [viaje({ lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1)] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  await page.getByRole('button', { name: 'Ideas' }).click();
+  await page.getByLabel('Buscar un sitio').fill('Da Enzo');
+  await page.getByRole('button', { name: 'Vídeos de Da Enzo' }).click();
+  await page.getByLabel('Enlace de vídeo de Da Enzo').fill('https://www.tiktok.com/@platos/video/9');
+  await page.getByRole('dialog', { name: 'Vídeos de Da Enzo' }).getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByRole('button', { name: 'Vídeos de Da Enzo' })).toHaveText('🎬 1 vídeo');
+  await page.getByRole('button', { name: 'Añadir 1 lugar' }).click();
+  const enzo = (await guardados(page))[0].lugares.find((l) => l.nombre === 'Da Enzo');
+  expect(enzo.videos).toEqual(['https://www.tiktok.com/@platos/video/9']);
+  expect(enzo.tipo).toBe('comida');
+});
+
+test('los cambios de los demás se guardan 30 días y cada uno lleva a lo cambiado', async ({ page }) => {
+  await sinRed(page);
+  const hace = (min) => new Date(Date.now() - min * 60000).toISOString();
+  await sembrar(page, [viaje({
+    nube: { id: 'prueba0001', version: 3 }, ocultos: [2],
+    lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('b', 'Panteón', 41.8986, 12.4769, 2, { nota: 'Entrada gratis' })],
+    historial: [{ fecha: hace(5), quien: 'Marta', cambios: [
+      { texto: 'ha cambiado la nota de «Panteón»', lugar: 'b', dia: 2, antes: 'sin nota', ahora: 'Entrada gratis' },
+      { texto: 'ha añadido el consejo «Agua»', pantalla: 'consejos' },
+    ] }],
+  })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  await page.getByRole('button', { name: /Cambios de los demás/ }).click();
+  const hoja = page.getByRole('dialog', { name: 'Cambios de los demás' });
+  await expect(hoja).toContainText('Marta ·');
+  await hoja.getByRole('button', { name: /nota de «Panteón»/ }).click();
+  await expect(hoja).toBeHidden();
+  // El día 2 estaba oculto: se enseña para ver el cambio, que queda resaltado con cómo estaba antes.
+  const panteon = page.locator('.parada', { hasText: 'Panteón' });
+  await expect(panteon).toHaveClass(/resaltado/);
+  await expect(panteon.locator('.antes-ahora')).toHaveText('sin nota → Entrada gratis');
+  await page.getByRole('button', { name: /Cambios de los demás/ }).click();
+  await hoja.getByRole('button', { name: /consejo «Agua»/ }).click();
+  await expect(page.getByRole('heading', { name: 'Notas y consejos' })).toBeVisible();
 });
