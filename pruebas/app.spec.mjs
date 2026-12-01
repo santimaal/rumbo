@@ -462,12 +462,13 @@ test('tras cambiar un viaje compartido se pide avisar a los demás, y se ofrece 
   await b.goto(url);
   await expect(b.getByText(/☁️ compartido/)).toBeVisible();
 
-  // Con un viaje compartido, la app pregunta por los avisos; con «Ahora no» no vuelve a preguntar al entrar.
+  // Con un viaje compartido, la app pregunta por los avisos una sola vez.
   expect(await b.evaluate(() => Notification.permission)).toBe('default');
   const pregunta = b.getByRole('dialog', { name: /¿Te aviso de los cambios\?/ });
   await expect(pregunta).toBeVisible();
-  await pregunta.getByRole('button', { name: 'Ahora no' }).click();
-  await expect(b.getByText('Si cambias de idea, los tienes en Ajustes → Avisos.')).toBeVisible();
+  // Se cierra sin responder: aun así, no vuelve a preguntar.
+  await b.keyboard.press('Escape');
+  await expect(pregunta).toBeHidden();
   await b.reload();
   await expect(b.getByRole('heading', { name: 'Rumbo' })).toBeVisible();
   await b.waitForTimeout(1600);

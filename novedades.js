@@ -5,7 +5,7 @@ export const NOVEDADES = [
     version: 23,
     cosas: [
       '🔔 Los avisos explican qué ha cambiado: el nombre nuevo del viaje, la fecha, el vuelo, el hotel, qué lugares y en qué día, o el texto de la nota.',
-      'Al entrar, la app te pregunta si quieres avisos; si dices «Ahora no», puedes activarlos luego en Ajustes → Avisos.',
+      'Al entrar, la app te pregunta una sola vez si quieres avisos; si dices «Ahora no», puedes activarlos luego en Ajustes → Avisos.',
     ],
   },
   {

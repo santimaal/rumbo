@@ -243,8 +243,8 @@ async function renovarAvisos() {
 }
 
 /**
- * Si hay algún viaje compartido y aún no se ha dicho ni sí ni no a los avisos, lo pregunta. Si se responde «Ahora no»
- * no vuelve a preguntar: queda Ajustes → Avisos. Espera a que se cierre la hoja de novedades, si está abierta.
+ * Si hay algún viaje compartido, pregunta por los avisos una sola vez en este móvil, se responda lo que se responda
+ * (o se cierre sin responder): después quedan en Ajustes → Avisos. Espera a que se cierre la hoja de novedades.
  */
 function preguntarAvisos() {
   if (!viajes.some((v) => v.nube) || !avisosPosibles() || Notification.permission !== 'default' || localStorage.getItem(CLAVE_SIN_AVISOS)) return;
@@ -260,10 +260,10 @@ function preguntarAvisos() {
     await activarAvisos();
   };
   $('avisos-no').onclick = () => {
-    localStorage.setItem(CLAVE_SIN_AVISOS, '1');
     dlg.close();
     avisar('Vale. Si cambias de idea, los tienes en Ajustes → Avisos.');
   };
+  localStorage.setItem(CLAVE_SIN_AVISOS, '1');
   dlg.showModal();
 }
 
