@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe } from './logica.js';
+import { describirCambio } from './cambios.js';
 
 assert.deepEqual(
   extraerLugares('Lo mejor de Roma 😍\n📍 Trattoria Da Enzo - la mejor pasta\n📍Panteón 📍 Coliseo (reserva!)\n#roma #viajes'),
@@ -403,4 +404,28 @@ assert.equal(hora(24 * 60 + 5), '00:05');
   assert.equal(new Set(t.map((x) => x.join('/'))).size, t.length);
   assert.ok(t.length < 1500, String(t.length));
   assert.deepEqual(teselasDe([]), []);
+}
+// Texto de los avisos de cambios en un viaje compartido.
+{
+  const base = {
+    nombre: 'Praga', destino: 'Praga', dias: 4, editadoPor: 'Santi', nota: '', notasDia: {},
+    lugares: [{ id: 'a', nombre: 'Karlův most', dia: 1 }, { id: 'b', nombre: 'Petřín', dia: 2 }],
+    consejos: [], tareas: [{ id: 't', texto: 'Reservar el barco', hecha: false }], probar: [{ id: 'p', nombre: 'Trdelník', probado: false }],
+  };
+  const con = (cambios) => ({ ...structuredClone(base), editadoPor: 'Marta', ...cambios });
+  assert.equal(describirCambio(base, con({ lugares: [...base.lugares, { id: 'c', nombre: 'Sephora', dia: 1 }] })), 'Marta ha añadido «Sephora» al día 1');
+  assert.equal(describirCambio(base, con({ lugares: [base.lugares[0]] })), 'Marta ha quitado «Petřín»');
+  assert.equal(describirCambio(base, con({ lugares: [base.lugares[0], { ...base.lugares[1], dia: 0 }] })), 'Marta ha movido «Petřín» a «Sin día»');
+  assert.equal(describirCambio(base, con({ lugares: [base.lugares[1], base.lugares[0]] })), 'Marta ha reordenado el itinerario');
+  assert.equal(describirCambio(base, con({ tareas: [{ ...base.tareas[0], hecha: true }] })), 'Marta ha tachado «Reservar el barco»');
+  assert.equal(describirCambio(base, con({ probar: [{ ...base.probar[0], probado: true }] })), 'Marta ha probado «Trdelník»');
+  assert.equal(describirCambio(base, con({ consejos: [{ id: 'k', texto: 'Llevar coronas en efectivo' }] })), 'Marta ha añadido un consejo: «Llevar coronas en efectivo»');
+  assert.equal(describirCambio(base, con({ notasDia: { 2: 'Subir en funicular' } })), 'Marta ha cambiado la nota del día 2');
+  assert.equal(
+    describirCambio(base, con({ lugares: [...base.lugares, { id: 'c', nombre: 'Sephora', dia: 1 }, { id: 'd', nombre: 'Lego', dia: 3 }], nota: 'x', fecha: '2026-12-10' })),
+    'Marta ha añadido 2 lugares, ha cambiado la nota del viaje y una cosa más');
+  // Lo que es de cada móvil o solo quién editó no avisa.
+  assert.equal(describirCambio(base, con({})), null);
+  assert.equal(describirCambio(null, con({})), 'Marta ha cambiado el viaje');
+  assert.equal(describirCambio(base, { ...con({ lugares: [base.lugares[0]] }), editadoPor: '' }), 'Alguien ha quitado «Petřín»');
 }

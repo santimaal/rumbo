@@ -2,6 +2,14 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 22,
+    cosas: [
+      '🔔 Avisos en el centro de notificaciones: si alguien cambia un viaje compartido te llega, por ejemplo, «Marta ha añadido «Sephora» al día 1», aunque no tengas la app abierta.',
+      'Actívalos en Ajustes → Avisos, o con «Sí» en un viaje compartido. En el iPhone hace falta tener Rumbo en la pantalla de inicio.',
+      'Para que tu nombre salga en los avisos, ponlo en Ajustes.',
+    ],
+  },
+  {
     version: 21,
     cosas: ['Arreglado: en «Qué ver», los botones ↗ de las fotos ya no se ponen encima de los botones de abajo.'],
   },

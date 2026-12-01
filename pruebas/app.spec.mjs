@@ -438,6 +438,59 @@ test('la barra de abajo de una hoja queda encima de lo que pasa por debajo', asy
   expect(capas.pie).toBeGreaterThan(capas.ver);
 });
 
+test('tras cambiar un viaje compartido se pide avisar a los demás, y se ofrece recibir avisos', async ({ browser }) => {
+  const falsa = nubeFalsa();
+  const [movilA, movilB] = await Promise.all([browser.newContext(), browser.newContext()]);
+  await falsa.instalar(movilA);
+  await falsa.instalar(movilB);
+  const a = await movilA.newPage();
+  const b = await movilB.newPage();
+  await sinRed(a, { nube: true });
+  await sinRed(b, { nube: true });
+  a.on('dialog', (d) => d.accept());
+  b.on('dialog', (d) => d.accept());
+  await a.addInitScript(() => { navigator.share = async ({ url }) => { window.compartido = url; }; });
+  await sembrar(a, [viaje()]);
+  await a.goto('/');
+  await a.getByText('Roma', { exact: true }).click();
+  await a.getByRole('button', { name: 'Compartir viaje' }).click();
+  await a.getByRole('button', { name: 'Enviar enlace' }).click();
+  await a.keyboard.press('Escape');
+  const url = await a.waitForFunction(() => window.compartido).then((h) => h.jsonValue());
+  await b.goto(url);
+  await expect(b.getByText(/☁️ compartido/)).toBeVisible();
+
+  // En un viaje compartido se ofrece recibir avisos; «No» no vuelve a preguntar.
+  const oferta = b.getByText('🔔 ¿Te aviso cuando cambien algo?');
+  if (await b.evaluate(() => Notification.permission) === 'default') {
+    await expect(oferta).toBeVisible();
+    await b.getByRole('button', { name: 'No', exact: true }).click();
+  }
+  await expect(oferta).toHaveCount(0);
+
+  // B cambia algo y, al salir de la app, se pide el aviso para los demás.
+  const antes = falsa.avisos.length;
+  await b.getByRole('button', { name: /Notas y consejos/ }).click();
+  await b.getByRole('button', { name: '+ Consejo' }).click();
+  await b.getByLabel('Consejo', { exact: true }).fill('Supplì en Trastevere');
+  await b.getByRole('button', { name: 'Guardar' }).click();
+  await expect.poll(() => falsa.viajes.get('prueba0001').version).toBe(2);
+  expect(falsa.avisos.length).toBe(antes);
+  await b.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(() => falsa.avisos.length).toBe(antes + 1);
+  expect(falsa.avisos.at(-1)).toMatchObject({ viaje: 'prueba0001', dispositivo: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+
+  // En Ajustes está el apartado de avisos.
+  await a.getByRole('button', { name: '‹ Viajes' }).click();
+  await a.getByRole('button', { name: 'Ajustes' }).click();
+  await expect(a.getByRole('group', { name: 'Avisos' })).toContainText(/centro de notificaciones|bloqueados|no permite/);
+  await movilA.close();
+  await movilB.close();
+});
+
 test('un viaje compartido por enlace se puede añadir en otro móvil', async ({ page, browser }) => {
   await sinRed(page);
   await page.addInitScript(() => { navigator.share = async ({ url }) => { window.compartido = url; }; });
@@ -792,8 +845,13 @@ function nubeFalsa() {
   const salas = new Map();
   const presencias = new Map();
   const miembros = new Map();
+  const avisos = [];
   let n = 0;
   const instalar = async (contexto) => {
+    await contexto.route('https://centngtgakviminnkkva.supabase.co/functions/v1/rumbo-avisos', (route) => {
+      if (route.request().method() === 'POST') avisos.push(route.request().postDataJSON());
+      return route.fulfill({ json: route.request().method() === 'GET' ? { publica: 'BFalsa' } : { enviados: 1 } });
+    });
     await contexto.route('https://centngtgakviminnkkva.supabase.co/rest/v1/rpc/*', (route) => {
       const funcion = route.request().url().split('/').at(-1);
       const p = route.request().postDataJSON();
@@ -849,7 +907,7 @@ function nubeFalsa() {
       ws.onClose(() => { for (const topic of claves.keys()) { salir(topic); salas.get(topic)?.delete(ws); } });
     });
   };
-  return { viajes, miembros, instalar };
+  return { viajes, miembros, avisos, instalar };
 }
 
 test('un viaje compartido se sincroniza solo entre dos móviles', async ({ browser }) => {
@@ -1009,14 +1067,14 @@ test('los lugares que el asistente no pudo situar los sitúa la app al abrir el 
 test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje()], { novedadesVistas: false });
-  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '20'); sessionStorage.setItem('vista', '1'); } });
+  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '21'); sessionStorage.setItem('vista', '1'); } });
   await page.goto('/');
   const ventana = page.getByRole('dialog', { name: /Novedades de Rumbo/ });
   await expect(ventana).toBeVisible();
   // Con una sola versión no hay título por versión, ni restos como «null».
-  await expect(ventana).toContainText('botones ↗');
+  await expect(ventana).toContainText('centro de notificaciones');
   await expect(ventana).not.toContainText('null');
-  await expect(ventana).not.toContainText('papelera durante 7 días');
+  await expect(ventana).not.toContainText('botones ↗');
   await ventana.getByRole('button', { name: 'Entendido' }).click();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Rumbo' })).toBeVisible();
@@ -1024,7 +1082,7 @@ test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) 
   // Desde Ajustes se pueden volver a ver.
   await page.getByRole('button', { name: 'Ajustes' }).click();
   await page.getByRole('button', { name: 'Ver novedades' }).click();
-  await expect(ventana).toContainText('dentro de su etiqueta');
+  await expect(ventana).toContainText('papelera durante 7 días');
 });
 
 test('a quien estrena la app no se le enseñan novedades', async ({ page }) => {

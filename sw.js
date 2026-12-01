@@ -1,4 +1,4 @@
-const CACHE = 'rumbo-21';
+const CACHE = 'rumbo-22';
 const MAPLIBRE = 'https://unpkg.com/maplibre-gl@5.24.1/dist/';
 const QR = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
 const ARCHIVOS = ['./', 'estilo.css', 'app.js', 'logica.js', 'fuentes.js', 'novedades.js', 'manifest.webmanifest', 'icono-180.png', `${MAPLIBRE}maplibre-gl.js`, `${MAPLIBRE}maplibre-gl.css`];
@@ -9,6 +9,33 @@ self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) 
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((claves) => Promise.all(
   claves.filter((c) => c.startsWith('rumbo-') && c !== CACHE && c !== MAPAS).map((c) => caches.delete(c)),
 )).then(() => self.clients.claim())));
+
+// Avisos de cambios en viajes compartidos: se enseñan en el centro de notificaciones, uno por viaje (el nuevo
+// sustituye al anterior). Al tocarlo se abre ese viaje.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try {
+    d = e.data?.json() ?? {};
+  } catch { /* aviso sin datos: se enseña el genérico */ }
+  e.waitUntil(self.registration.showNotification(d.titulo || 'Rumbo', {
+    body: d.cuerpo || 'Hay cambios en un viaje compartido.', icon: 'icono-180.png', badge: 'icono-180.png',
+    tag: d.viaje ? `viaje-${d.viaje}` : 'rumbo', data: { viaje: d.viaje },
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const { viaje } = e.notification.data ?? {};
+  e.waitUntil((async () => {
+    const [abierta] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (abierta) {
+      await abierta.focus();
+      if (viaje) abierta.postMessage({ abrir: viaje });
+      return;
+    }
+    await self.clients.openWindow(new URL(viaje ? `./#v=${viaje}` : './', self.registration.scope).href);
+  })());
+});
 
 // La versión nueva espera hasta que la app pide actualizar, para no cambiarla a mitad de uso.
 self.addEventListener('message', (e) => {

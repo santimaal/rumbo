@@ -420,6 +420,19 @@ export const nube = {
   dejar: (id) => rpc('dejar_viaje', { p_id: id, p_dispositivo: DISPOSITIVO }),
 };
 
+// Avisos en el centro de notificaciones (Web Push), a través de la función rumbo-avisos.
+const AVISOS = `${SUPABASE}/functions/v1/rumbo-avisos`;
+export const avisos = {
+  clavePublica: async () => (await (await fetch(AVISOS, { signal: AbortSignal.timeout(15000) })).json()).publica,
+  /** Guarda dónde avisar a este móvil; `clave` es su secreto para poder cambiarlo o quitarlo luego. */
+  suscribir: (s, clave) => rpc('guardar_suscripcion', { p_dispositivo: DISPOSITIVO, p_clave: clave, p_endpoint: s.endpoint, p_p256dh: s.keys.p256dh, p_auth: s.keys.auth }),
+  borrar: (clave) => rpc('borrar_suscripcion', { p_dispositivo: DISPOSITIVO, p_clave: clave }),
+  /** Pide que se cuente a los demás lo cambiado en el viaje. `keepalive` hace que llegue aunque se cierre la app. */
+  enviar: (viaje) => fetch(AVISOS, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ viaje, dispositivo: DISPOSITIVO }), keepalive: true,
+  }).catch(() => {}),
+};
+
 // Avisos al instante entre móviles con Supabase Realtime: un canal por viaje, por WebSocket y sin librerías.
 const canales = new Map();
 const presentes = new Map();

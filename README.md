@@ -36,3 +36,10 @@ https://centngtgakviminnkkva.supabase.co/functions/v1/rumbo-mcp
 - **Claude Code:** `claude mcp add --transport http rumbo https://centngtgakviminnkkva.supabase.co/functions/v1/rumbo-mcp`
 
 Para desplegarlo se suben `index.ts` y una copia de `logica.js` de la raíz (en el repositorio, `logica.js` de la función solo la reexporta).
+
+## Avisos
+
+`supabase/functions/rumbo-avisos` envía los avisos (Web Push) cuando alguien cambia un viaje compartido. La app la
+llama tras subir una tanda de cambios; la función cuenta lo cambiado desde el último aviso con `cambios.js` y avisa a
+los demás móviles que tienen el viaje y han activado los avisos. Sus claves se crean solas la primera vez y se guardan
+en `ajustes_privados`. Para desplegarla se suben `index.ts` y una copia de `cambios.js` de la raíz.
