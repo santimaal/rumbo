@@ -49,7 +49,9 @@ export function describirCambio(antes, ahora) {
   const probados = p.siguen.filter(([a, b]) => !a.probado && b.probado);
   if (probados.length) partes.push(probados.length === 1 ? `ha probado «${corto(probados[0][1].nombre)}»` : `ha probado ${probados.length} platos`);
 
-  const igualQue = (k) => JSON.stringify(antes[k] ?? null) === JSON.stringify(ahora[k] ?? null);
+  // Vacío y ausente cuentan igual: un viaje recién validado trae los campos sin datos que antes no estaban.
+  const valor = (x) => (x == null || x === '' || (Array.isArray(x) && !x.length) || (typeof x === 'object' && !Array.isArray(x) && !Object.keys(x).length) ? null : x);
+  const igualQue = (k) => JSON.stringify(valor(antes[k])) === JSON.stringify(valor(ahora[k]));
   if ((antes.nota ?? '') !== (ahora.nota ?? '')) partes.push('ha cambiado la nota del viaje');
   if (!igualQue('notasDia')) {
     const dias = [...new Set([...Object.keys(antes.notasDia ?? {}), ...Object.keys(ahora.notasDia ?? {})])]

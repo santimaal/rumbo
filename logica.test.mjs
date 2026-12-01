@@ -427,5 +427,7 @@ assert.equal(hora(24 * 60 + 5), '00:05');
   // Lo que es de cada móvil o solo quién editó no avisa.
   assert.equal(describirCambio(base, con({})), null);
   assert.equal(describirCambio(null, con({})), 'Marta ha cambiado el viaje');
+  // Campos vacíos que antes no estaban no cuentan como cambio.
+  assert.equal(describirCambio(base, con({ ida: null, vuelta: null, hoteles: [], fecha: '', notasDia: {} })), null);
   assert.equal(describirCambio(base, { ...con({ lugares: [base.lugares[0]] }), editadoPor: '' }), 'Alguien ha quitado «Petřín»');
 }

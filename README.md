@@ -35,7 +35,7 @@ https://centngtgakviminnkkva.supabase.co/functions/v1/rumbo-mcp
 - **Claude (web o app):** Ajustes → Conectores → Añadir conector personalizado, con esa dirección.
 - **Claude Code:** `claude mcp add --transport http rumbo https://centngtgakviminnkkva.supabase.co/functions/v1/rumbo-mcp`
 
-Para desplegarlo se suben `index.ts` y una copia de `logica.js` de la raíz (en el repositorio, `logica.js` de la función solo la reexporta).
+Para desplegarlo basta con subir `index.ts`: importa `logica.js` de un commit concreto del repositorio a través de jsDelivr (si cambia la lógica, se pone el commit nuevo en el import). Cuando el asistente añade algo, también pide el aviso para los que tienen el viaje.
 
 ## Avisos
 

@@ -1,8 +1,8 @@
 // Servidor MCP de Rumbo: deja que un asistente de IA cree viajes compartidos y les añada cosas.
 // Habla MCP por HTTP (JSON-RPC, sin sesiones) y guarda con las mismas funciones que usa la app,
 // así que lo que crea se abre en Rumbo con su enlace y se sincroniza como cualquier viaje compartido.
-// Al desplegar se sube junto a una copia de logica.js de la raíz del proyecto.
-import { validarViajes, datosNube, organizar, adivinarCategoria, enZona, CATEGORIAS, TIPOS_CONSEJO } from './logica.js';
+// La lógica es la de la app en el commit indicado (jsDelivr la sirve desde GitHub); al cambiarla, se pone el nuevo commit.
+import { validarViajes, datosNube, organizar, adivinarCategoria, enZona, CATEGORIAS, TIPOS_CONSEJO } from 'https://cdn.jsdelivr.net/gh/santimaal/rumbo@d98f9fa/logica.js';
 
 const SUPABASE = 'https://centngtgakviminnkkva.supabase.co';
 const CLAVE = 'sb_publishable_dVqHWB9XsMJZ8AOVrFVGrw_1goCCoFT';
@@ -30,6 +30,11 @@ const avisarMoviles = (id) => fetch(`${SUPABASE}/realtime/v1/api/broadcast`, {
   method: 'POST',
   headers: { apikey: CLAVE, 'Content-Type': 'application/json' },
   body: JSON.stringify({ messages: [{ topic: `viaje-${id}`, event: 'cambio', payload: {}, private: false }] }),
+}).catch(() => {});
+
+// Y los que no lo tienen abierto reciben un aviso en el centro de notificaciones (sin dispositivo: a todos).
+const pedirAviso = (id) => fetch(`${SUPABASE}/functions/v1/rumbo-avisos`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ viaje: id }),
 }).catch(() => {});
 
 /** Ciudad, región o país, como el buscador de la app: el primero del país indicado tras la coma, o el más poblado. */
@@ -235,7 +240,7 @@ const ACCIONES = {
       };
       const guardada = await rpc('guardar_viaje', { p_id: codigo, p_datos: datosNube(nuevo), p_version: version });
       if (guardada !== null) {
-        await avisarMoviles(codigo);
+        await Promise.all([avisarMoviles(codigo), pedirAviso(codigo)]);
         return [
           `Añadido a «${v.nombre}»: ${[cuantos(lugares.length + porSituar.length, 'lugar', 'lugares'), cuantos(consejos.length, 'consejo', 'consejos'),
             tareas.length ? cuantos(tareas.length, 'pendiente', 'pendientes') : '', probar.length ? cuantos(probar.length, 'plato para probar', 'platos para probar') : '',
