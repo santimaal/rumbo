@@ -16,8 +16,9 @@ const nombres = (lista, campo = 'nombre') => {
 const minutosTexto = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
 const fechaTexto = (f) => new Date(`${f}T12:00:00Z`).toLocaleDateString('es', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const CATEGORIAS = {
-  monumento: 'Monumentos', museo: 'Museos', comida: 'Comer', cafe: 'Café y dulces', copas: 'Copas', helado: 'Helados',
-  mirador: 'Miradores', naturaleza: 'Parques y playas', compras: 'Compras', otro: 'Otros',
+  monumento: 'Monumentos', iglesia: 'Iglesias', museo: 'Museos', comida: 'Restaurantes', cafe: 'Cafeterías', copas: 'Bares', helado: 'Helados',
+  cerveceria: 'Cervecerías', nocturno: 'Ocio nocturno', mercado: 'Mercados', mirador: 'Miradores', naturaleza: 'Parques y playas', compras: 'Tiendas',
+  otro: 'Otros',
 };
 // Vacío y ausente cuentan igual: un viaje recién validado trae los campos sin datos que antes no estaban.
 const valor = (x) => (x == null || x === '' || (Array.isArray(x) && !x.length) || (typeof x === 'object' && !Array.isArray(x) && !Object.keys(x).length) ? null : x);

@@ -1,4 +1,4 @@
-import { distanciaKm, enZona, estimarLlegada, parecido, decodificarPolilinea } from './logica.js';
+import { distanciaKm, enZona, estimarLlegada, parecido, decodificarPolilinea, categoriaOsm } from './logica.js';
 
 export const IDIOMA = (navigator.language || 'es').split('-')[0];
 
@@ -54,7 +54,8 @@ export async function buscarCiudades(texto) {
 }
 
 async function geocodificar(consulta, zona) {
-  const params = { limit: 4, q: consulta };
+  // Con pocos resultados, de una cadena (Sephora, Zara…) podía faltar justo la tienda más cercana.
+  const params = { limit: 10, q: consulta };
   if (zona?.pais) params.countrycode = zona.pais;
   else if (zona) Object.assign(params, { lat: zona.lat, lon: zona.lon, zoom: 12, location_bias_scale: 0.2 });
   const { features } = (await pedir('https://photon.komoot.io/api/', params, 1100)) ?? { features: [] };
@@ -63,6 +64,7 @@ async function geocodificar(consulta, zona) {
     direccion: [...new Set([[p.street, p.housenumber].filter(Boolean).join(' '), p.city, p.country].filter(Boolean))].join(', '),
     lon: g.coordinates[0],
     lat: g.coordinates[1],
+    tipo: categoriaOsm(p.osm_key, p.osm_value),
   }));
 }
 
@@ -326,7 +328,7 @@ async function overpass(consulta) {
     control.abort();
   }
 }
-const AMENIDADES = { restaurant: 'comida', fast_food: 'comida', food_court: 'comida', cafe: 'cafe', bar: 'copas', pub: 'copas', biergarten: 'copas', ice_cream: 'helado' };
+const AMENIDADES = { restaurant: 'comida', fast_food: 'comida', food_court: 'comida', cafe: 'cafe', bar: 'copas', pub: 'copas', biergarten: 'cerveceria', ice_cream: 'helado' };
 
 const comidas = new Map();
 /** Restaurantes, cafés, bares y heladerías con nombre a menos de 400 m de la ruta que une los puntos. */

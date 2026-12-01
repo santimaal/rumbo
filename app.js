@@ -3,7 +3,7 @@ import {
   enlaceSeguro, fotoDe, diasValidos, validarViajes, TIPOS_CONSEJO, coincide, tramosRuta, claveRuta, duracion, horarioDelDia, tiempoDe, bandera,
   empaquetar, desempaquetar, mismoViaje, actualizarViaje, CATEGORIAS, adivinarCategoria, mejorHueco,
   ordenarDias, estanciaDe, minutosTramo, hora, agenda, datosNube, fusionar, resumenCambios,
-  atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe,
+  atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, puntosCercanos, lejania, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede,
 } from './logica.js';
 import {
   IDIOMA, buscarCiudades, buscarLugar, buscarFoto, buscarIdeas, buscarVuelo, calcularLlegada, recomendar, estiloMapa, rutaReal, rutaPublica, guardarSinConexion, CACHE_MAPAS, avisos, buscarHorarios, prevision, buscarComida, nube, escucharViaje, avisarCambio, estarEn, husoDe, cambiosDelEuro,
@@ -922,11 +922,36 @@ function abrirCambio(moneda) {
   f.reset();
   $('cambio-moneda').textContent = `${nombreMoneda(moneda)} (${moneda})`;
   $('cambio-tasa').textContent = tasa ? `1 € = ${numero(tasa, 4)} ${moneda} · 100 ${moneda} = ${numero(100 / tasa)} €` : 'El conversor necesita conexión la primera vez para saber el cambio del día.';
-  f.elements.euros.disabled = !tasa;
-  f.elements.local.disabled = !tasa;
-  f.elements.euros.oninput = () => { f.elements.local.value = f.elements.euros.value ? Math.round(f.elements.euros.value * tasa * 100) / 100 : ''; };
-  f.elements.local.oninput = () => { f.elements.euros.value = f.elements.local.value ? Math.round((f.elements.local.value / tasa) * 100) / 100 : ''; };
+  const { euros, local } = f.elements;
+  euros.disabled = !tasa;
+  local.disabled = !tasa;
+  const redondo = (n) => Math.round(n * 100) / 100;
+  const desdeEuros = () => { local.value = euros.value ? redondo(euros.value * tasa) : ''; };
+  const desdeLocal = () => { euros.value = local.value ? redondo(local.value / tasa) : ''; };
+  // El campo en el que se escribe; el botón ⇅ lleva su número al otro, por si se empezó en el que no era.
+  let escrito = local;
+  const pasar = $('cambio-pasar');
+  const rotular = () => {
+    pasar.disabled = !tasa || !escrito.value;
+    pasar.ariaLabel = escrito === euros ? `Pasar el número a ${moneda}` : 'Pasar el número a euros';
+    pasar.title = pasar.ariaLabel;
+  };
+  euros.oninput = () => { escrito = euros; desdeEuros(); rotular(); };
+  local.oninput = () => { escrito = local; desdeLocal(); rotular(); };
+  // Sin esto, tocar el botón quita el foco del campo y el teclado se cierra y se vuelve a abrir.
+  pasar.onpointerdown = (e) => e.preventDefault();
+  pasar.onclick = () => {
+    const otro = escrito === euros ? local : euros;
+    otro.value = escrito.value;
+    escrito = otro;
+    if (otro === euros) desdeEuros(); else desdeLocal();
+    otro.focus();
+    rotular();
+  };
+  rotular();
   $('dlg-cambio').showModal();
+  // Se abre escribiendo en la moneda del país, que es la de los precios que se ven allí.
+  if (tasa) local.focus();
 }
 
 /** Botones para ver solo una categoría; aparecen cuando el viaje tiene lugares de más de una. */
@@ -1298,18 +1323,137 @@ function parada(v, l, i, hermanos, llegada = null, horas = null) {
     el('div', { className: 'ficha' },
       el('div', {},
         el('div', { className: 'nombre-lugar' }, botonCategoria(l), enlace(l.nombre, enlaceLugar(appMapas(), l, v.destino), 'titulo')),
-        el('small', { textContent: l.direccion }), lineaHorario(v, l, horas), horas ? botonHoras(l, horas) : null),
+        el('small', { textContent: l.direccion }), avisoSede(v, l), lineaHorario(v, l, horas), horas ? botonHoras(l, horas) : null),
       l.foto ? miniatura(l, v.destino) : null),
     nota(l.nota, `Nota de ${l.nombre}`, ponerNota),
     el('div', { className: 'fila' },
       enlace('Ir', comoIr(l)),
       l.enlace ? enlace('Vídeo', l.enlace) : null,
       mover, i ? subir : null,
-      l.nota ? null : boton('Nota', () => editarNota(`Nota de ${l.nombre}`, '', ponerNota), 'texto'),
+      botonIcono('editar', `Editar ${l.nombre}`, () => editarLugar(v, l)),
       quitar));
   li.dataset.id = l.id;
   asa.onpointerdown = (e) => arrastrar(e, v, l, li);
   return li;
+}
+
+const dondeCompara = (v, dia) => (dia ? 'de tus paradas de ese día' : v.hoteles.length ? 'del hotel' : 'del centro');
+
+/** Si otra tienda de la misma cadena queda más cerca de lo demás de ese día, lo dice y deja cambiarla de un toque. */
+function avisoSede(v, l) {
+  const sede = sedeMasCercana(l, puntosCercanos(v, l));
+  if (!sede) return null;
+  const calle = sede.direccion.split(',')[0];
+  return el('p', { className: 'otra-sede' },
+    el('span', { textContent: `📍 Hay otro «${l.nombre}» a ${kmTexto(sede.km)} ${dondeCompara(v, l.dia)}${calle ? ` (${calle})` : ''}` }),
+    boton('Cambiar', () => {
+      cambiarSede(l, sede);
+      guardar();
+      avisar(`«${l.nombre}» cambiado al más cercano.`);
+    }, 'texto'));
+}
+
+/** Hoja para cambiar todo de un lugar: nombre, categoría, día, tiempo, ubicación (u otra tienda de la cadena), enlace y nota. */
+function editarLugar(v, l) {
+  const f = $('form-lugar');
+  f.reset();
+  const { nombre, tipo, dia, estancia, enlace: campoEnlace, nota: campoNota, busca } = f.elements;
+  nombre.value = l.nombre;
+  tipo.replaceChildren(...CATEGORIAS.map((c) => el('option', { value: c.id, textContent: `${c.icono} ${c.nombre}`, selected: c.id === l.tipo })));
+  dia.replaceChildren(...Array.from({ length: v.dias + 1 }, (_, d) => el('option', { value: d, textContent: d ? `Día ${d}` : 'Sin día', selected: d === l.dia })));
+  const tiempo = estanciaDe(l);
+  estancia.replaceChildren(...[...new Set([...ESTANCIAS, tiempo])].sort((a, b) => a - b)
+    .map((n) => el('option', { value: n, textContent: duracion(n), selected: n === tiempo })));
+  campoEnlace.value = l.enlace ?? '';
+  campoNota.value = l.nota ?? '';
+  busca.value = l.nombre;
+  $('lugar-donde').textContent = l.direccion || 'Sin dirección';
+  $('lugar-estado').textContent = '';
+
+  // La ubicación nueva, si se elige otra; `opciones` son las encontradas con ella, para guardar las demás tiendas.
+  let elegido = null;
+  let opciones = [];
+  const pintarOpciones = (lista, aviso = '') => {
+    const puntos = puntosCercanos(v, { ...l, dia: Number(dia.value) });
+    const donde = dondeCompara(v, Number(dia.value));
+    $('lugar-estado').textContent = aviso;
+    $('lugar-opciones').replaceChildren(...lista.map((o, i) => {
+      const lejos = puntos.length ? ` · a ${kmTexto(lejania(o, puntos))} ${donde}` : '';
+      return el('label', { className: 'sede' },
+        el('input', { type: 'radio', name: 'sede', checked: o.actual === true, onchange: () => { elegido = o.actual ? null : o; } }),
+        el('span', {},
+          el('strong', { textContent: o.actual ? 'La de ahora' : o.nombre || `Opción ${i + 1}` }),
+          el('small', { textContent: `${o.direccion || 'Sin dirección'}${lejos}` })));
+    }));
+  };
+  // Si es de una cadena, se ven ya las otras tiendas que se encontraron al añadirla, de la más cercana a la más lejana.
+  const conSedes = () => {
+    const puntos = puntosCercanos(v, { ...l, dia: Number(dia.value) });
+    const actual = { actual: true, nombre: '', direccion: l.direccion, lat: l.lat, lon: l.lon };
+    const lista = [actual, ...(l.sedes ?? []).map((s) => ({ ...s, nombre: l.nombre, sede: true }))];
+    return puntos.length ? lista.sort((a, b) => lejania(a, puntos) - lejania(b, puntos)) : lista;
+  };
+  if (l.sedes?.length) pintarOpciones(conSedes(), 'Otras tiendas de la cadena:');
+  else $('lugar-opciones').replaceChildren();
+  dia.onchange = () => { if (!opciones.length && l.sedes?.length) pintarOpciones(conSedes(), 'Otras tiendas de la cadena:'); };
+
+  let consulta = 0;
+  const buscarOtra = async () => {
+    const texto = busca.value.trim();
+    if (!texto) return;
+    const esta = ++consulta;
+    elegido = null;
+    $('lugar-estado').textContent = 'Buscando…';
+    $('lugar-opciones').replaceChildren();
+    try {
+      const zona = await zonaDe(v);
+      if (!zona) throw new Error('Sin zona');
+      const { opciones: halladas } = await buscarLugar(texto, v.destino, zona);
+      if (esta !== consulta) return;
+      opciones = ordenarSedes(halladas, puntosCercanos(v, { ...l, dia: Number(dia.value) }));
+      if (!opciones.length) {
+        $('lugar-estado').textContent = 'No encuentro nada con ese nombre. Prueba con la calle y el número.';
+        return;
+      }
+      pintarOpciones([{ actual: true, nombre: '', direccion: l.direccion, lat: l.lat, lon: l.lon }, ...opciones], 'Elige la ubicación buena:');
+    } catch {
+      if (esta === consulta) $('lugar-estado').textContent = 'No se pudo buscar. Revisa la conexión.';
+    }
+  };
+  $('lugar-buscar').onclick = buscarOtra;
+  busca.onkeydown = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    buscarOtra();
+  };
+
+  f.onsubmit = () => {
+    if (elegido) {
+      const lejos = distanciaKm(elegido, l) > 0.3;
+      if (elegido.sede) cambiarSede(l, elegido);
+      else {
+        Object.assign(l, {
+          direccion: elegido.direccion ?? '', lat: elegido.lat, lon: elegido.lon, horario: undefined,
+          sedes: parecido(elegido.nombre, l.nombre) >= 0.5 ? otrasSedes(opciones, elegido) : [],
+        });
+      }
+      // En otro sitio, la foto de antes ya no vale: se busca de nuevo.
+      if (lejos) Object.assign(l, { foto: undefined, autoria: '' });
+    }
+    l.nombre = nombre.value.trim() || l.nombre;
+    l.tipo = tipo.value;
+    // Si no se toca, el tiempo sigue al de la categoría.
+    if (Number(estancia.value) !== tiempo) l.estancia = Number(estancia.value);
+    l.enlace = enlaceSeguro(campoEnlace.value.trim());
+    l.nota = campoNota.value.trim();
+    const nuevoDia = Number(dia.value);
+    if (nuevoDia !== l.dia) {
+      l.dia = nuevoDia;
+      v.lugares = [...v.lugares.filter((x) => x !== l), l];
+    }
+    guardar();
+  };
+  $('dlg-lugar').showModal();
 }
 
 /** Mueve una parada con el dedo o el ratón a otra posición o a otro día. */
@@ -1471,7 +1615,7 @@ const COCINAS = {
   chinese: 'china', mexican: 'mexicana', indian: 'india', kebab: 'kebab', seafood: 'marisco', vegetarian: 'vegetariana', vegan: 'vegana',
   coffee_shop: 'cafetería', ice_cream: 'helados', regional: 'regional', french: 'francesa', greek: 'griega', thai: 'tailandesa', portuguese: 'portuguesa',
 };
-const TIPOS_COMER = ['comida', 'cafe', 'copas', 'helado'];
+const TIPOS_COMER = ['comida', 'cafe', 'copas', 'cerveceria', 'helado'];
 let consultaComer = 0;
 
 /** Mete un sitio en el día, entre las paradas donde menos se desvía la ruta. */
@@ -2168,23 +2312,51 @@ async function buscar() {
       fallo = 'No se pudo buscar. Revisa la conexión.';
     }
     if (esta !== busqueda) return;
-    mostrarHallazgo(nombre, hallado, fallo);
+    mostrarHallazgo(v, nombre, hallado, fallo);
   }
   estado.textContent = 'Revisa las direcciones antes de añadir.';
   $('buscar').disabled = false;
 }
 
-function mostrarHallazgo(nombre, { opciones, seguro }, fallo) {
+function mostrarHallazgo(v, nombre, hallado, fallo) {
+  const { seguro } = hallado;
+  // De una cadena, primero la tienda más cercana al hotel; cada opción dice a cuánto queda.
+  const puntos = puntosCercanos(v, { dia: 0 });
+  const opciones = ordenarSedes(hallado.opciones, puntos);
+  const deCadena = (o) => opciones.length > 1 && parecido(o.nombre, opciones[0].nombre) >= 0.5;
+  const cadena = opciones.filter(deCadena).length > 1;
+  const donde = dondeCompara(v, 0);
   const marca = el('input', { type: 'checkbox', checked: seguro, disabled: !opciones.length, onchange: actualizarAnadir, ariaLabel: `Añadir ${nombre}` });
   const elegir = el('select', { ariaLabel: `Dirección de ${nombre}` },
-    ...opciones.map((o, i) => el('option', { value: i, textContent: [o.nombre, o.direccion].filter(Boolean).join(' · ') })));
-  const propuesta = adivinarCategoria(`${nombre} ${opciones[0]?.direccion ?? ''}`);
+    ...opciones.map((o, i) => el('option', {
+      value: i, textContent: [o.nombre, o.direccion, cadena && puntos.length && deCadena(o) ? `a ${kmTexto(lejania(o, puntos))} ${donde}` : ''].filter(Boolean).join(' · '),
+    })));
+  const proponer = (o) => o?.tipo || adivinarCategoria(`${nombre} ${o?.direccion ?? ''}`);
   const tipo = el('select', { ariaLabel: `Categoría de ${nombre}` },
-    ...CATEGORIAS.map((c) => el('option', { value: c.id, textContent: `${c.icono} ${c.nombre}`, selected: c.id === propuesta })));
+    ...CATEGORIAS.map((c) => el('option', { value: c.id, textContent: `${c.icono} ${c.nombre}`, selected: c.id === proponer(opciones[0]) })));
+  // Si se elige una tienda de la cadena que no es la más cercana, se avisa y se puede volver a esa de un toque.
+  const aviso = el('p', { className: 'otra-sede', hidden: true });
+  let tipoTocado = false;
+  tipo.onchange = () => { tipoTocado = true; };
+  elegir.onchange = () => {
+    const o = opciones[elegir.value];
+    if (!tipoTocado) tipo.value = proponer(o);
+    const ahorro = cadena && deCadena(o) && puntos.length ? lejania(o, puntos) - lejania(opciones[0], puntos) : 0;
+    aviso.hidden = ahorro < 0.15;
+    if (!aviso.hidden) {
+      aviso.replaceChildren(el('span', { textContent: `📍 Hay otro a ${kmTexto(lejania(opciones[0], puntos))} ${donde}` }),
+        boton('Usar ese', () => { elegir.value = 0; elegir.onchange(); }, 'texto'));
+    }
+  };
   $('resultados').append(el('div', { className: 'hallazgo' }, marca,
     el('div', {}, el('strong', { textContent: nombre }), fallo || !seguro ? el('p', { className: 'tenue', textContent: fallo || 'Dudoso: elige la opción correcta y márcala.' }) : null,
-      fallo ? null : elegir, fallo ? null : tipo)));
-  if (opciones.length) hallazgos.push({ nombre, marca, elegido: () => opciones[elegir.value], tipo: () => tipo.value });
+      fallo ? null : elegir, fallo ? null : aviso, fallo ? null : tipo)));
+  if (opciones.length) {
+    hallazgos.push({
+      nombre, marca, elegido: () => opciones[elegir.value], tipo: () => tipo.value,
+      sedes: () => (deCadena(opciones[elegir.value]) ? otrasSedes(opciones, opciones[elegir.value]) : []),
+    });
+  }
   actualizarAnadir();
 }
 
@@ -2204,7 +2376,7 @@ $('form-lugares').onsubmit = (e) => {
   const elegidos = hallazgos.filter((h) => h.marca.checked);
   if (!elegidos.length) { e.preventDefault(); return; }
   const enlace = enlaceSeguro($('form-lugares').elements.enlace.value.trim());
-  anadir(v, elegidos.map((h) => ({ ...h.elegido(), nombre: h.nombre, enlace, tipo: h.tipo() })));
+  anadir(v, elegidos.map((h) => ({ ...h.elegido(), nombre: h.nombre, enlace, tipo: h.tipo(), sedes: h.sedes() })));
 };
 document.querySelectorAll('[data-cerrar]').forEach((b) => { b.onclick = () => b.closest('dialog').close(); });
 // Las hojas en las que solo se elige algo se cierran tocando fuera, como en el resto de apps.

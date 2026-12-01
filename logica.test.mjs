@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe } from './logica.js';
+import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos } from './logica.js';
 import { describirCambio } from './cambios.js';
 
 assert.deepEqual(
@@ -175,7 +175,7 @@ assert.equal(adivinarCategoria('Castel Sant Angelo'), 'monumento');
 assert.equal(adivinarCategoria('Jardins do Palácio de Cristal'), 'naturaleza');
 assert.equal(adivinarCategoria('Livraria Lello'), 'compras');
 assert.equal(adivinarCategoria('Barcelona'), 'otro');
-assert.equal(validarViajes({ viajes: [{ lugares: [{ nombre: 'Basílica de San Pedro', lat: 41.9, lon: 12.45 }] }] })[0].lugares[0].tipo, 'monumento');
+assert.equal(validarViajes({ viajes: [{ lugares: [{ nombre: 'Basílica de San Pedro', lat: 41.9, lon: 12.45 }] }] })[0].lugares[0].tipo, 'iglesia');
 
 // Un sitio nuevo va donde menos se desvía la ruta.
 const linea = [p('a', 0, 0), p('b', 0, 0.01), p('c', 0, 0.02)];
@@ -444,3 +444,60 @@ assert.equal(hora(24 * 60 + 5), '00:05');
   assert.equal(describirCambio(null, con({})), 'Marta ha cambiado el viaje');
   assert.equal(describirCambio(base, { ...con({ lugares: [base.lugares[0], base.lugares[1]] }), editadoPor: '' }), 'Alguien ha quitado «Lennon»');
 }
+
+// Categorías nuevas, palabras checas y etiquetas de OpenStreetMap.
+assert.equal(adivinarCategoria('Kostel sv. Mikuláše'), 'iglesia');
+assert.equal(adivinarCategoria('Pivnice U Pinkasů'), 'cerveceria');
+assert.equal(adivinarCategoria('Havelské tržiště'), 'mercado');
+assert.equal(adivinarCategoria('Karlův most'), 'monumento');
+assert.equal(adivinarCategoria('Sephora'), 'compras');
+assert.equal(categoriaOsm('amenity', 'biergarten'), 'cerveceria');
+assert.equal(categoriaOsm('amenity', 'nightclub'), 'nocturno');
+assert.equal(categoriaOsm('shop', 'cosmetics'), 'compras');
+assert.equal(categoriaOsm('shop', 'bakery'), 'cafe');
+assert.equal(categoriaOsm('tourism', 'attraction'), '');
+assert.equal(categoriaOsm(undefined, undefined), '');
+
+// La noche va al final del día, detrás de bares y cervecerías.
+{
+  const v = { dias: 1, hoteles: [], lugares: [
+    { id: 'n', nombre: 'Club', tipo: 'nocturno', lat: 50.08, lon: 14.42, dia: 1 },
+    { id: 'c', nombre: 'Pivnice', tipo: 'cerveceria', lat: 50.081, lon: 14.421, dia: 1 },
+    { id: 'm', nombre: 'Museo', tipo: 'museo', lat: 50.082, lon: 14.422, dia: 1 },
+  ] };
+  assert.deepEqual(ordenarDias(v).map((l) => l.id), ['m', 'c', 'n']);
+}
+
+// Tiendas de una cadena: la más cercana primero, aviso si hay otra más cerca y cambio de un toque.
+{
+  const hotel = { lat: 50.0893, lon: 14.4290 };
+  const lejos = { nombre: 'Sephora', direccion: 'Plzeňská', lat: 50.0726, lon: 14.4019 };
+  const cerca = { nombre: 'Sephora', direccion: 'Na Příkopě', lat: 50.0851, lon: 14.4252 };
+  const otra = { nombre: 'Palladium', direccion: 'náměstí Republiky 1', lat: 50.0894, lon: 14.4296 };
+  assert.deepEqual(ordenarSedes([lejos, otra, cerca], [hotel]), [cerca, lejos, otra]);
+  assert.deepEqual(ordenarSedes([lejos, otra], [hotel]), [lejos, otra]);
+  assert.deepEqual(ordenarSedes([lejos, cerca], []), [lejos, cerca]);
+  assert.deepEqual(otrasSedes([lejos, otra, cerca], lejos), [{ direccion: 'Na Příkopě', lat: cerca.lat, lon: cerca.lon }]);
+
+  const v = { dias: 2, zona: { lat: 50.08, lon: 14.43 }, hoteles: [{ nombre: 'Hotel', ...hotel, desde: 1 }], lugares: [] };
+  const l = { id: 's', ...lejos, dia: 0, horario: 'Mo-Su 10:00-20:00', sedes: otrasSedes([lejos, cerca], lejos) };
+  v.lugares.push(l);
+  assert.deepEqual(puntosCercanos(v, l), v.hoteles);
+  const sede = sedeMasCercana(l, puntosCercanos(v, l));
+  assert.equal(sede.direccion, 'Na Příkopě');
+  assert.ok(sede.km < 0.6);
+  cambiarSede(l, sede);
+  assert.equal(l.direccion, 'Na Příkopě');
+  assert.equal(l.horario, undefined);
+  assert.deepEqual(l.sedes, [{ direccion: 'Plzeňská', lat: lejos.lat, lon: lejos.lon }]);
+  assert.equal(sedeMasCercana(l, puntosCercanos(v, l)), null);
+  // En un día, cuenta lo cerca que queda de las demás paradas de ese día.
+  l.dia = 1;
+  v.lugares.push({ id: 'x', nombre: 'Plzeňská 8', lat: 50.0727, lon: 14.4020, dia: 1 });
+  v.hoteles = [];
+  assert.equal(sedeMasCercana(l, puntosCercanos(v, l)).direccion, 'Plzeňská');
+  // Las tiendas se guardan y se validan con el viaje.
+  const [guardado] = validarViajes({ viajes: [{ lugares: [{ ...l, sedes: [...l.sedes, { lat: 'mal' }] }] }] });
+  assert.deepEqual(guardado.lugares[0].sedes, l.sedes);
+}
+console.log('tiendas y categorías: correcto');

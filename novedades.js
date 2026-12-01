@@ -2,6 +2,16 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 24,
+    cosas: [
+      '✏️ Cada lugar tiene un botón para editarlo: nombre, categoría, día, tiempo, enlace, nota y también dónde está (otra dirección u otra tienda de la cadena).',
+      '📍 Si eliges una tienda de una cadena (Sephora, Zara…) y hay otra más cerca de tus paradas o del hotel, te lo dice y la cambias de un toque.',
+      '🔎 Al buscar una cadena salen más tiendas y la más cercana al hotel va primero.',
+      '🏷️ La categoría se pone sola con los datos del mapa. Hay categorías nuevas: iglesias, mercados, cervecerías y ocio nocturno.',
+      '💱 El conversor se abre escribiendo en la moneda del país, y el botón ⇅ pasa el número a la otra moneda si empezaste en la que no era.',
+    ],
+  },
+  {
     version: 23,
     cosas: [
       '🔔 Los avisos explican qué ha cambiado: el nombre nuevo del viaje, la fecha, el vuelo, el hotel, qué lugares y en qué día, o el texto de la nota.',

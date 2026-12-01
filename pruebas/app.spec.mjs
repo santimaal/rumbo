@@ -258,7 +258,7 @@ test('los popups se abren sin sacar el teclado, salvo el conversor', async ({ pa
   await expect(page.getByRole('heading', { name: 'Añadir lugares' })).toBeFocused();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Conversor/ }).click();
-  await expect(page.getByLabel('Euros (€)')).toBeFocused();
+  await expect(page.getByLabel(/\(CZK\)/)).toBeFocused();
 });
 
 test('avisa si llegas a un sitio antes de que abra, cuando cierra o justo antes de cerrar', async ({ page }) => {
@@ -761,9 +761,9 @@ test('los lugares tienen categoría y se puede filtrar por ella', async ({ page 
   await sembrar(page, [viaje({ lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('b', 'Trattoria Da Enzo', 41.8886, 12.4772, 1), lugar('c', 'Museos Vaticanos', 41.9065, 12.4536, 2)] })]);
   await page.goto('/');
   await page.getByText('Roma', { exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Categoría de Trattoria Da Enzo: Comer' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Categoría de Trattoria Da Enzo: Restaurantes' })).toBeVisible();
 
-  await page.getByRole('button', { name: '🍽️ Comer', exact: true }).click();
+  await page.getByRole('button', { name: '🍽️ Restaurantes', exact: true }).click();
   await expect(page.locator('.parada', { hasText: 'Trattoria' })).toBeVisible();
   await expect(page.locator('.parada', { hasText: 'Coliseo' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Todos' }).click();
@@ -1074,14 +1074,14 @@ test('los lugares que el asistente no pudo situar los sitúa la app al abrir el 
 test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje()], { novedadesVistas: false });
-  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '22'); sessionStorage.setItem('vista', '1'); } });
+  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '23'); sessionStorage.setItem('vista', '1'); } });
   await page.goto('/');
   const ventana = page.getByRole('dialog', { name: /Novedades de Rumbo/ });
   await expect(ventana).toBeVisible();
   // Con una sola versión no hay título por versión, ni restos como «null».
-  await expect(ventana).toContainText('explican qué ha cambiado');
+  await expect(ventana).toContainText('Cada lugar tiene un botón para editarlo');
   await expect(ventana).not.toContainText('null');
-  await expect(ventana).not.toContainText('Marta ha añadido «Sephora» al día 1», aunque');
+  await expect(ventana).not.toContainText('explican qué ha cambiado');
   await ventana.getByRole('button', { name: 'Entendido' }).click();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Rumbo' })).toBeVisible();
@@ -1089,7 +1089,7 @@ test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) 
   // Desde Ajustes se pueden volver a ver.
   await page.getByRole('button', { name: 'Ajustes' }).click();
   await page.getByRole('button', { name: 'Ver novedades' }).click();
-  await expect(ventana).toContainText('botones ↗');
+  await expect(ventana).toContainText('explican qué ha cambiado');
 });
 
 test('a quien estrena la app no se le enseñan novedades', async ({ page }) => {
@@ -1175,6 +1175,87 @@ test('el conversor pasa de euros a coronas y al revés', async ({ page }) => {
   await expect(page.getByLabel(/corona checa/i)).toHaveValue('245');
   await page.getByLabel(/corona checa/i).fill('120');
   await expect(page.getByLabel('Euros (€)')).toHaveValue('4.9');
+});
+
+test('el conversor se abre en la moneda del país y ⇅ pasa el número a la otra', async ({ page }) => {
+  await sinRed(page);
+  await sembrar(page, [viaje({ nombre: 'Praga', destino: 'Praga, Chequia', pais: 'CZ' })]);
+  await page.goto('/');
+  await page.getByText('Praga', { exact: true }).click();
+  await page.getByRole('button', { name: /Conversor/ }).click();
+  const coronas = page.getByLabel(/corona checa/i);
+  const euros = page.getByLabel('Euros (€)');
+  await expect(coronas).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Pasar el número a euros' })).toBeDisabled();
+  // Se empezó a escribir en euros un precio que era en coronas.
+  await euros.fill('245');
+  await page.getByRole('button', { name: 'Pasar el número a CZK' }).click();
+  await expect(coronas).toHaveValue('245');
+  await expect(euros).toHaveValue('10');
+  await expect(coronas).toBeFocused();
+  await page.keyboard.type('0');
+  await expect(euros).toHaveValue('100');
+});
+
+const PRAGA = { lat: 50.08, lon: 14.43, radio: 15, pais: '' };
+const HOTEL_PRAGA = { nombre: 'Hotel', direccion: '', lat: 50.0893, lon: 14.4290, desde: 1 };
+const sephora = (calle, lat, lon) => ({
+  type: 'Feature', geometry: { coordinates: [lon, lat] },
+  properties: { name: 'Sephora', street: calle, city: 'Praha', country: 'Česko', osm_key: 'shop', osm_value: 'cosmetics' },
+});
+
+test('al añadir una cadena sale primero la tienda más cercana y avisa si eliges otra', async ({ page }) => {
+  await sinRed(page);
+  await page.route('https://photon.komoot.io/**', (r) => r.fulfill({ json: { features: [sephora('Plzeňská', 50.0726, 14.4019), sephora('Na Příkopě', 50.0851, 14.4252)] } }));
+  await sembrar(page, [viaje({ nombre: 'Praga', destino: 'Praga, Chequia', pais: 'CZ', zona: PRAGA, hoteles: [HOTEL_PRAGA] })]);
+  await page.goto('/');
+  await page.getByText('Praga', { exact: true }).click();
+  await page.getByRole('button', { name: 'Añadir', exact: true }).click();
+  await page.getByLabel('Texto de la publicación').fill('Sephora');
+  await page.getByRole('button', { name: 'Buscar lugares' }).click();
+  const direccion = page.getByLabel('Dirección de Sephora');
+  await expect(direccion.locator('option').first()).toHaveText(/Na Příkopě.*a \d+ m del hotel/);
+  await expect(page.getByLabel('Categoría de Sephora')).toHaveValue('compras');
+  await direccion.selectOption({ index: 1 });
+  await expect(page.getByText(/Hay otro a \d+ m del hotel/)).toBeVisible();
+  await page.getByRole('button', { name: 'Usar ese' }).click();
+  await expect(direccion).toHaveValue('0');
+  await expect(page.getByText(/Hay otro a/)).toBeHidden();
+  await direccion.selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Añadir', exact: true }).last().click();
+  const [l] = (await guardados(page))[0].lugares;
+  expect(l.direccion).toContain('Plzeňská');
+  expect(l.tipo).toBe('compras');
+  expect(l.sedes).toEqual([{ direccion: 'Na Příkopě, Praha, Česko', lat: 50.0851, lon: 14.4252 }]);
+});
+
+test('un lugar se edita entero y avisa si otra tienda de la cadena queda más cerca', async ({ page }) => {
+  await sinRed(page);
+  await page.route('https://photon.komoot.io/**', (r) => r.fulfill({ json: { features: [sephora('náměstí Republiky 1', 50.0894, 14.4296)] } }));
+  const tienda = lugar('s', 'Sephora', 50.0726, 14.4019, 0, { direccion: 'Plzeňská, Praha', tipo: 'compras', sedes: [{ direccion: 'Na Příkopě, Praha', lat: 50.0851, lon: 14.4252 }] });
+  await sembrar(page, [viaje({ nombre: 'Praga', destino: 'Praga, Chequia', pais: 'CZ', zona: PRAGA, hoteles: [HOTEL_PRAGA], lugares: [tienda] })]);
+  await page.goto('/');
+  await page.getByText('Praga', { exact: true }).click();
+  const parada = page.locator('.parada', { hasText: 'Sephora' });
+  await expect(parada.getByText(/Hay otro «Sephora» a \d+ m del hotel \(Na Příkopě\)/)).toBeVisible();
+  await parada.getByRole('button', { name: 'Cambiar' }).click();
+  await expect(parada).toContainText('Na Příkopě, Praha');
+  await expect(parada.getByText(/Hay otro/)).toHaveCount(0);
+
+  await parada.getByRole('button', { name: 'Editar Sephora' }).click();
+  const hoja = page.getByRole('dialog', { name: 'Editar lugar' });
+  // Las otras tiendas de la cadena ya salen para elegir.
+  await expect(hoja.getByText('Plzeňská, Praha')).toBeVisible();
+  await hoja.getByLabel('Nombre').fill('Sephora Palladium');
+  await hoja.getByRole('combobox', { name: /^Día/ }).selectOption('1');
+  await hoja.getByLabel('Buscar otra dirección o tienda').fill('Sephora Palladium');
+  await hoja.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await hoja.getByText('náměstí Republiky 1, Praha, Česko').click();
+  await hoja.getByLabel('Enlace o vídeo (opcional)').fill('https://www.tiktok.com/@x/video/1');
+  await hoja.getByLabel('Nota').fill('Dentro del Palladium');
+  await hoja.getByRole('button', { name: 'Guardar' }).click();
+  const [l] = (await guardados(page))[0].lugares;
+  expect(l).toMatchObject({ nombre: 'Sephora Palladium', dia: 1, lat: 50.0894, lon: 14.4296, direccion: 'náměstí Republiky 1, Praha, Česko', enlace: 'https://www.tiktok.com/@x/video/1', nota: 'Dentro del Palladium', tipo: 'compras' });
 });
 
 test('en la portada, deslizar un viaje a la izquierda deja borrarlo', async ({ page }) => {

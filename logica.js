@@ -117,7 +117,7 @@ export function minutosUtiles(v) {
 }
 
 // Los sitios de comer y beber se reparten aparte de las visitas y van a su hora.
-const PARA_COMER = ['comida', 'cafe', 'copas'];
+const PARA_COMER = ['comida', 'cafe', 'copas', 'cerveceria', 'nocturno'];
 const esParaComer = (l) => PARA_COMER.includes(l.tipo);
 const centro = (lista) => (lista.length
   ? { lat: lista.reduce((s, l) => s + l.lat, 0) / lista.length, lon: lista.reduce((s, l) => s + l.lon, 0) / lista.length } : null);
@@ -163,8 +163,8 @@ function moverCerrados(v, lugares, dias) {
   }
 }
 
-// Cada día, como mucho, dos sitios de comer (comida y cena), un café y un sitio de copas.
-const CUPO = { comida: 2, cafe: 1, copas: 1 };
+// Cada día, como mucho, dos sitios de comer (comida y cena), un café, un bar, una cervecería y un sitio de noche.
+const CUPO = { comida: 2, cafe: 1, copas: 1, cerveceria: 1, nocturno: 1 };
 /**
  * Lleva cada sitio de comer al día abierto cuyas visitas le quedan más cerca y aún tiene hueco para él.
  * Los que no caben en ningún día se quedan sin día, como alternativas.
@@ -197,7 +197,7 @@ function relojDe(v, dia, lista, inicio) {
 
 /**
  * Orden de un día: el café a primera hora, las visitas en ruta corta, la comida a mediodía (antes de una visita
- * larga que se coma la hora), los miradores hacia el atardecer, la cena después y las copas lo último.
+ * larga que se coma la hora), los miradores hacia el atardecer, la cena después, luego bares y cervecerías y la noche lo último.
  * `puesta` es la hora local de la puesta de sol en minutos; sin ella, los miradores van al final de la tarde.
  */
 function ordenarDia(v, dia, lugares, puesta = null) {
@@ -229,7 +229,8 @@ function ordenarDia(v, dia, lugares, puesta = null) {
     ruta.splice(sitio, 0, ...ordenarRuta(miradores, ruta[sitio - 1] ?? inicio, ruta[sitio] ?? fin));
   }
   ruta.push(...ordenarRuta(cenas, ruta.at(-1) ?? inicio, fin));
-  return [...ruta, ...ordenarRuta(de('copas'), ruta.at(-1) ?? inicio, fin)];
+  ruta.push(...ordenarRuta([...de('copas'), ...de('cerveceria')], ruta.at(-1) ?? inicio, fin));
+  return [...ruta, ...ordenarRuta(de('nocturno'), ruta.at(-1) ?? inicio, fin)];
 }
 
 /** Ordena las paradas dentro de cada día sin cambiar ninguna de día; las que no tienen día quedan igual. */
@@ -524,32 +525,111 @@ export function coincide(busqueda, texto) {
 
 export const CATEGORIAS = [
   { id: 'monumento', nombre: 'Monumentos', icono: '🏛️' },
+  { id: 'iglesia', nombre: 'Iglesias', icono: '⛪' },
   { id: 'museo', nombre: 'Museos', icono: '🖼️' },
-  { id: 'comida', nombre: 'Comer', icono: '🍽️' },
-  { id: 'cafe', nombre: 'Café y dulces', icono: '☕' },
-  { id: 'copas', nombre: 'Copas', icono: '🍸' },
-  { id: 'helado', nombre: 'Helados', icono: '🍦' },
   { id: 'mirador', nombre: 'Miradores', icono: '🌄' },
   { id: 'naturaleza', nombre: 'Parques y playas', icono: '🌳' },
-  { id: 'compras', nombre: 'Compras', icono: '🛍️' },
+  { id: 'mercado', nombre: 'Mercados', icono: '🧺' },
+  { id: 'compras', nombre: 'Tiendas', icono: '🛍️' },
+  { id: 'comida', nombre: 'Restaurantes', icono: '🍽️' },
+  { id: 'cafe', nombre: 'Cafeterías', icono: '☕' },
+  { id: 'helado', nombre: 'Helados', icono: '🍦' },
+  { id: 'copas', nombre: 'Bares', icono: '🍸' },
+  { id: 'cerveceria', nombre: 'Cervecerías', icono: '🍺' },
+  { id: 'nocturno', nombre: 'Ocio nocturno', icono: '🪩' },
   { id: 'otro', nombre: 'Otros', icono: '📍' },
 ];
 
 // Palabras del nombre o la descripción que delatan qué es un sitio, en los idiomas más habituales. El orden importa.
 const PISTAS = [
-  ['museo', /\b(museo|museu|museum|musee|galeria|gallery|galleria|pinacoteca)/],
-  ['mirador', /\b(mirador|miradouro|viewpoint|belvedere|vistas?|panoramic\w*)\b/],
-  ['helado', /\b(heladeria|gelat\w*|ice cream|glacier)\b/],
-  ['cafe', /\b(cafe|caffe|coffee|cafeteria|pasteleria|pastelaria|bakery|panaderia|brunch|churreria|pasticceria)\b/],
-  ['copas', /\b(bar|pub|cocktails?|coctel\w*|rooftop|taberna|vinoteca|wine)\b/],
-  ['comida', /\b(restaurante?|ristorante|trattoria|osteria|pizzeria|tasca|marisqueria|asador|sushi|burger|tapas|comida|food|bistro|brasserie|taqueria|mercado|market|mercato)\b/],
-  ['naturaleza', /\b(parque|park|parco|jardin|jardines|jardins|garden|gardens|giardino|giardini|jardim|playa|beach|spiaggia|praia|lago|lake|bosque|monte)\b/],
-  ['compras', /\b(tienda|shop|store|outlet|boutique|mall|centro comercial|libreria|livraria|bookshop|bookstore)\b/],
-  ['monumento', /\b(catedral|cathedral|basilica|iglesia|church|chiesa|igreja|templo|temple|palacio|palace|palazzo|palacio|castillo|castle|castel|castello|castelo|chateau|torre|tower|puente|bridge|ponte|plaza|piazza|praca|square|coliseo|colosseo|fontana|fuente|arco|monumento|monument|ruinas|foro|panteon|pantheon|alhambra|mezquita|mosque|muralla)\b/],
+  ['museo', /\b(museo|museu|museum|musee|muzeum|galeria|gallery|galleria|galerie|pinacoteca)/],
+  ['mirador', /\b(mirador|miradouro|viewpoint|belvedere|vistas?|panoramic\w*|vyhlidka|aussichtspunkt)\b/],
+  ['helado', /\b(heladeria|gelat\w*|ice cream|glacier|zmrzlina)\b/],
+  ['cerveceria', /\b(cerveceria|brewery|brewpub|beer ?hall|beer ?garden|pivnice|pivovar|hospoda|biergarten|bierhalle|brauhaus|brasserie de biere)\b/],
+  ['nocturno', /\b(discoteca|disco|nightclub|club nocturno|klub)\b/],
+  ['cafe', /\b(cafe|caffe|coffee|cafeteria|kavarna|pasteleria|pastelaria|bakery|panaderia|brunch|churreria|pasticceria|cukrarna)\b/],
+  ['copas', /\b(bar|pub|cocktails?|coctel\w*|rooftop|taberna|vinoteca|wine|vinarna)\b/],
+  ['mercado', /\b(mercado|market|mercato|markt|trziste|trh|mercat)\b/],
+  ['comida', /\b(restaurante?|ristorante|restaurace|trattoria|osteria|pizzeria|tasca|marisqueria|asador|sushi|burger|tapas|comida|food|bistro|brasserie|taqueria)\b/],
+  ['naturaleza', /\b(parque|park|parco|jardin|jardines|jardins|garden|gardens|giardino|giardini|jardim|zahrada|sady|playa|beach|spiaggia|praia|lago|lake|bosque|monte)\b/],
+  ['compras', /\b(tienda|shop|store|outlet|boutique|mall|centro comercial|libreria|livraria|bookshop|bookstore|sephora|zara|primark|mango|douglas)\b/],
+  ['iglesia', /\b(catedral|cathedral|basilica|iglesia|church|chiesa|igreja|kostel|chram|katedrala|kirche|dom|templo|temple|mezquita|mosque|sinagoga|synagogue|synagoga|monasterio|monastery|klaster|ermita|capilla|chapel)\b/],
+  ['monumento', /\b(palacio|palace|palazzo|castillo|castle|castel|castello|castelo|chateau|hrad|zamek|torre|tower|vez|puente|bridge|ponte|most|plaza|piazza|praca|square|namesti|coliseo|colosseo|fontana|fuente|arco|monumento|monument|pomnik|ruinas|foro|panteon|pantheon|alhambra|muralla|reloj|orloj)\b/],
 ];
+
+// Qué es un sitio según sus etiquetas de OpenStreetMap (clave=valor), que es más fiable que adivinarlo por el nombre.
+const OSM = {
+  amenity: {
+    restaurant: 'comida', fast_food: 'comida', food_court: 'comida', cafe: 'cafe', ice_cream: 'helado', bar: 'copas', pub: 'copas',
+    biergarten: 'cerveceria', nightclub: 'nocturno', place_of_worship: 'iglesia', marketplace: 'mercado', arts_centre: 'museo', theatre: 'monumento',
+  },
+  // «attraction» no dice qué es: ahí manda el nombre.
+  tourism: { museum: 'museo', gallery: 'museo', viewpoint: 'mirador', artwork: 'monumento', zoo: 'naturaleza' },
+  historic: { castle: 'monumento', monument: 'monumento', memorial: 'monumento', ruins: 'monumento', church: 'iglesia', monastery: 'iglesia', building: 'monumento', city_gate: 'monumento', fort: 'monumento' },
+  leisure: { park: 'naturaleza', garden: 'naturaleza', nature_reserve: 'naturaleza', beach_resort: 'naturaleza' },
+  natural: { beach: 'naturaleza', peak: 'mirador', wood: 'naturaleza', water: 'naturaleza' },
+  building: { cathedral: 'iglesia', church: 'iglesia', chapel: 'iglesia', mosque: 'iglesia', synagogue: 'iglesia', temple: 'iglesia', castle: 'monumento' },
+  craft: { brewery: 'cerveceria' },
+  man_made: { tower: 'monumento', bridge: 'monumento' },
+  place: { square: 'monumento' },
+};
+
+/** Categoría de un sitio por su etiqueta de OpenStreetMap, o '' si la etiqueta no dice bastante. */
+export function categoriaOsm(clave, valor) {
+  if (clave === 'shop') return valor === 'bakery' || valor === 'pastry' || valor === 'confectionery' ? 'cafe' : 'compras';
+  return OSM[clave]?.[valor] ?? '';
+}
 
 /** Categoría probable de un sitio por su nombre y descripción; 'otro' si no hay pistas. */
 export const adivinarCategoria = (texto) => PISTAS.find(([, re]) => re.test(sinAcentos(texto)))?.[0] ?? 'otro';
+
+/**
+ * Puntos con los que comparar la cercanía de un lugar: las demás paradas de su día y el hotel de ese día.
+ * Sin día, los hoteles del viaje (o el centro del destino si aún no hay).
+ */
+export function puntosCercanos(v, l) {
+  if (!l.dia) return v.hoteles.length ? v.hoteles : [v.zona].filter(Boolean);
+  const { inicio, fin } = extremosDelDia(v, l.dia);
+  return [...v.lugares.filter((x) => x.dia === l.dia && x.id !== l.id), inicio, fin].filter(Boolean);
+}
+
+/** Lo que dista `p` del más cercano de `puntos`, en km (infinito si no hay puntos). */
+export const lejania = (p, puntos) => Math.min(...puntos.map((x) => distanciaKm(p, x)));
+
+/**
+ * Si las opciones encontradas son tiendas de una cadena (varias con el nombre de la primera), esas van delante y de
+ * la más cercana a `puntos` a la más lejana. Lo demás queda detrás, en su orden.
+ */
+export function ordenarSedes(opciones, puntos) {
+  if (!opciones.length || !puntos.length) return opciones;
+  const deCadena = (o) => parecido(o.nombre, opciones[0].nombre) >= 0.5;
+  const sedes = opciones.filter(deCadena);
+  if (sedes.length < 2) return opciones;
+  return [...sedes.sort((a, b) => lejania(a, puntos) - lejania(b, puntos)), ...opciones.filter((o) => !deCadena(o))];
+}
+
+/** Las otras tiendas de la cadena de `elegida` entre las opciones, para poder cambiar luego sin buscar de nuevo. */
+export const otrasSedes = (opciones, elegida) => opciones
+  .filter((o) => o !== elegida && parecido(o.nombre, elegida.nombre) >= 0.5 && distanciaKm(o, elegida) > 0.05)
+  .slice(0, 8).map(({ direccion, lat, lon }) => ({ direccion: direccion ?? '', lat, lon }));
+
+/** La otra tienda de la cadena más cercana a `puntos` si queda al menos `margen` km más cerca que la elegida; si no, null. */
+export function sedeMasCercana(l, puntos, margen = 0.15) {
+  if (!l.sedes?.length || !puntos.length) return null;
+  const actual = lejania(l, puntos);
+  const mejor = l.sedes.reduce((a, b) => (lejania(b, puntos) < lejania(a, puntos) ? b : a));
+  const km = lejania(mejor, puntos);
+  return actual - km >= margen ? { ...mejor, km, ahorro: actual - km } : null;
+}
+
+/** Cambia el lugar a otra de sus tiendas; la que tenía pasa a la lista de las demás. */
+export function cambiarSede(l, sede) {
+  const resto = (l.sedes ?? []).filter((s) => distanciaKm(s, sede) > 0.01);
+  Object.assign(l, {
+    direccion: sede.direccion ?? '', lat: sede.lat, lon: sede.lon, horario: undefined,
+    sedes: [{ direccion: l.direccion ?? '', lat: l.lat, lon: l.lon }, ...resto].slice(0, 8),
+  });
+}
 
 /** Posición de `puntos` delante de la que meter `x` para desviarse lo menos posible (puede ser el final). */
 export function mejorHueco(puntos, x) {
@@ -567,7 +647,10 @@ export function mejorHueco(puntos, x) {
 }
 
 // Minutos que se suele pasar en cada tipo de sitio, mientras no se ponga otro.
-export const ESTANCIA = { monumento: 60, museo: 120, comida: 75, cafe: 30, copas: 60, helado: 15, mirador: 20, naturaleza: 60, compras: 45, otro: 45 };
+export const ESTANCIA = {
+  monumento: 60, iglesia: 30, museo: 120, comida: 75, cafe: 30, copas: 60, cerveceria: 75, nocturno: 120, helado: 15, mirador: 20,
+  naturaleza: 60, mercado: 60, compras: 45, otro: 45,
+};
 export const estanciaDe = (l) => l.estancia || ESTANCIA[l.tipo] || 45;
 
 /** Minutos de un tramo sin ruta real, con un 30 % de rodeo: andando a 4,5 km/h si está cerca; si no, en coche a 30 km/h o en transporte público a 18 km/h con la espera. */
@@ -711,6 +794,9 @@ export function validarViajes(datos) {
           estancia: Number.isInteger(l.estancia) && l.estancia >= 5 && l.estancia <= 600 ? l.estancia : 0,
           tipo: CATEGORIAS.some((c) => c.id === l.tipo) ? l.tipo : adivinarCategoria(`${texto(l.nombre)} ${texto(l.direccion, 300)}`),
           dia: Number.isInteger(l.dia) && l.dia >= 1 && l.dia <= dias ? l.dia : 0,
+          // Otras tiendas de la misma cadena, por si alguna queda más cerca.
+          sedes: (Array.isArray(l.sedes) ? l.sedes : []).filter(coordenadas).slice(0, 8)
+            .map((s) => ({ direccion: texto(s.direccion, 300), lat: s.lat, lon: s.lon })),
         };
       }),
     };
