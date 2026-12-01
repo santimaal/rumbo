@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios } from './logica.js';
+import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio } from './logica.js';
 import { describirCambio } from './cambios.js';
 // Como al empezar un viaje: se reparten también todos los que no tienen día.
 const organizarTodo = (v, o = {}) => organizar(v, { ...o, todos: true });
@@ -601,3 +601,23 @@ assert.deepEqual(videosDe({}), { videos: [], enlace: '' });
   assert.equal(mio.historial.length, 1);
 }
 console.log('vídeos y cambios: correcto');
+
+// Deshacer una tanda de cambios sin perder lo que se hizo después.
+{
+  const lugar = (id, dia, extra = {}) => ({ id, nombre: id, lat: 41.9, lon: 12.5, dia, ...extra });
+  const v1 = { nombre: 'Praga', notasDia: {}, consejos: [], tareas: [], probar: [], lugares: [lugar('a', 3), lugar('b', 3), lugar('c', 1)] };
+  // Marta mueve «a» al día 2, quita «c» y añade «d».
+  const v2 = { ...structuredClone(v1), lugares: [lugar('a', 2), lugar('b', 3), lugar('d', 1)] };
+  // Después, alguien pone una nota en «b».
+  const ahora = { ...structuredClone(v2), lugares: [lugar('a', 2), lugar('b', 3, { nota: 'Reservar' }), lugar('d', 1)] };
+  const r = deshacerCambio(v1, v2, ahora);
+  const de = (id) => r.lugares.find((l) => l.id === id);
+  assert.equal(de('a').dia, 3);
+  assert.equal(de('b').nota, 'Reservar');
+  assert.ok(de('c'));
+  assert.equal(de('d'), undefined);
+  // Si lo cambiado se volvió a cambiar luego, se respeta lo último.
+  const otraVez = { ...structuredClone(v2), lugares: [lugar('a', 4), lugar('b', 3), lugar('d', 1)] };
+  assert.equal(deshacerCambio(v1, v2, otraVez).lugares.find((l) => l.id === 'a').dia, 4);
+}
+console.log('deshacer: correcto');

@@ -427,6 +427,8 @@ export const nube = {
   leer: async (id) => (await rpc('leer_viaje', { p_id: id }))[0] ?? null,
   /** Devuelve la versión nueva, o null si alguien lo cambió desde `version`. */
   guardar: (id, datos, version) => rpc('guardar_viaje', { p_id: id, p_datos: datos, p_version: version }),
+  /** Las últimas versiones guardadas del viaje, de la más nueva a la más vieja: { version, datos, guardado }. */
+  versiones: async (id, cuantas = 26) => (await rpc('leer_versiones', { p_id: id, p_cuantas: cuantas })) ?? [],
   /** Apunta este móvil entre los que tienen el viaje. */
   unirse: (id) => rpc('unirse_viaje', { p_id: id, p_dispositivo: DISPOSITIVO }),
   /** Este móvil deja el viaje; si era el último que lo tenía, se borra de la nube. Devuelve true si se borró. */

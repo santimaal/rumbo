@@ -2,7 +2,7 @@ import {
   extraerLugares, parecido, organizar, distanciaKm, largo, extremosDelDia, minutosUtiles, enlaceLugar, enlacesRuta,
   enlaceSeguro, fotoDe, diasValidos, validarViajes, TIPOS_CONSEJO, coincide, tramosRuta, claveRuta, duracion, horarioDelDia, tiempoDe, bandera,
   empaquetar, desempaquetar, mismoViaje, actualizarViaje, CATEGORIAS, adivinarCategoria, mejorHueco,
-  ordenarDias, estanciaDe, minutosTramo, hora, agenda, datosNube, fusionar, resumenCambios, detallarCambios, anotarCambios, videosDe,
+  ordenarDias, estanciaDe, minutosTramo, hora, agenda, datosNube, fusionar, resumenCambios, detallarCambios, anotarCambios, videosDe, deshacerCambio,
   atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, enlaceTrayecto, traslados, puntosCercanos, lejania, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede,
 } from './logica.js';
 import {
@@ -422,6 +422,7 @@ const ICONOS = {
   compartir: '<path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
   borrar: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m6 6 1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/><path d="M10 11v6M14 11v6"/>',
   avion: '<path d="M2 16.5 22 9c-.5-1.8-2.3-2.6-4-2L14 8.5 7 4 5 5l4.5 5-4 1.5L3 10l-1.5 1L5 14z"/><path d="M3 21h18"/>',
+  campana: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   ojo: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   solo: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.8" fill="currentColor"/>',
   ojoTachado: '<path d="M10.7 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.2 3.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m2 2 20 20"/>',
@@ -440,6 +441,7 @@ function pintar() {
   const viaje = viajes.find((v) => v.id === abierto);
   anunciarPresencia();
   if (viaje && pantalla === 'consejos') pintarConsejos(viaje);
+  else if (viaje && pantalla === 'cambios') pintarCambiosViaje(viaje);
   else if (viaje) pintarViaje(viaje);
   else pintarInicio();
 }
@@ -615,6 +617,7 @@ function pintarViaje(v) {
       boton('‹ Viajes', volver, 'texto'),
       el('div', { className: 'iconos' },
         botonIcono('editar', 'Editar viaje', () => editarViaje(v)),
+        v.nube ? botonIcono('campana', 'Cambios del viaje', () => ir(v.id, 'cambios')) : null,
         botonIcono('avion', 'Vuelos y hotel', () => abrirLogistica(v)),
         botonIcono('compartir', 'Compartir viaje', () => compartirViaje(v)),
         botonIcono('borrar', 'Borrar viaje', () => borrarViaje(v), 'peligro'))),
@@ -629,7 +632,7 @@ function pintarViaje(v) {
         v.consejos.length ? plural(v.consejos.length, 'consejo', 'consejos') : '', v.nota ? 'nota' : '',
       ].filter(Boolean).join(' · ') || 'vacío' }),
       el('span', { ariaHidden: 'true', textContent: '›' })),
-    v.nube && v.historial.length ? el('button', { type: 'button', className: 'abrir-consejos', onclick: () => abrirCambios(v) },
+    v.nube && v.historial.length ? el('button', { type: 'button', className: 'abrir-consejos', onclick: () => ir(v.id, 'cambios') },
       el('span', { textContent: '🕓 Cambios de los demás' }),
       el('small', { textContent: `último: ${v.historial.at(-1).quien}, ${new Date(v.historial.at(-1).fecha).toLocaleDateString(IDIOMA, { day: 'numeric', month: 'short' })}` }),
       el('span', { ariaHidden: 'true', textContent: '›' })) : null,
@@ -1141,7 +1144,12 @@ function sinMoverse(dia, cambiar) {
 }
 
 function alternarDia(v, dia) {
-  sinMoverse(dia, () => {
+  // Al ocultar, el día se queda donde estaba. Al desplegar uno que tiene debajo un día abierto, lo que no se mueve es
+  // ese día de debajo, que es el que se estaba mirando (abrir «Sin día» viendo solo el día 1 no aparta el día 1).
+  const siguiente = v.ocultos.includes(dia) ? document.querySelector(`.dia[data-dia="${dia}"]`)?.nextElementSibling : null;
+  const desplegado = siguiente?.classList.contains('dia') && !siguiente.classList.contains('oculto');
+  const fijo = desplegado ? Number(siguiente.dataset.dia) : dia;
+  sinMoverse(fijo, () => {
     v.ocultos = v.ocultos.includes(dia) ? v.ocultos.filter((d) => d !== dia) : [...v.ocultos, dia];
     guardar();
   });
@@ -1321,6 +1329,72 @@ function editarNota(titulo, texto, poner) {
     guardar();
   };
   $('dlg-nota').showModal();
+}
+
+// ===== Pestaña de la campanita: lo que se ha ido guardando en un viaje compartido, versión a versión, con quién lo
+// hizo y un botón para deshacer cada tanda. Las versiones vienen de la nube; sin conexión se enseña lo apuntado aquí.
+const versionesDe = new Map();
+const datosDeVersion = (v, datos) => datosNube(validarViajes({ viajes: [{ lugares: [], ...datos, id: v.id }] })[0]);
+
+async function cargarVersiones(v) {
+  const id = v.id;
+  versionesDe.set(id, { cargando: true, lista: versionesDe.get(id)?.lista ?? [] });
+  try {
+    const filas = await nube.versiones(v.nube.id);
+    versionesDe.set(id, { lista: filas.map((f) => ({ version: f.version, guardado: f.guardado, datos: datosDeVersion(v, f.datos) })) });
+  } catch {
+    versionesDe.set(id, { fallo: true, lista: versionesDe.get(id)?.lista ?? [] });
+  }
+  if (abierto === id && pantalla === 'cambios') pintar();
+}
+
+function pintarCambiosViaje(v) {
+  const estado = versionesDe.get(v.id);
+  if (!estado) cargarVersiones(v);
+  const lista = estado?.lista ?? [];
+  const cuando = (f) => new Date(f).toLocaleString(IDIOMA, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  // Cada versión, comparada con la anterior; la más vieja solo sirve de punto de partida.
+  const tandas = lista.slice(0, -1).map((x, i) => ({ ...x, previa: lista[i + 1], cambios: detallarCambios(lista[i + 1].datos, x.datos) }))
+    .filter((t) => t.cambios.length);
+  const tanda = (t) => el('section', { className: 'tanda-cambios' },
+    el('div', { className: 'fila' },
+      el('h3', { textContent: `${t.datos.editadoPor || 'Alguien'} · ${cuando(t.guardado)}` }),
+      boton('Deshacer', () => deshacerTanda(v, t), 'texto peligro')),
+    el('ul', {}, ...t.cambios.map((c) => el('li', {},
+      el('button', { type: 'button', className: 'cambio', onclick: () => irACambio(v, c) },
+        el('span', { textContent: c.texto }),
+        c.antes !== undefined || c.ahora !== undefined ? antesAhora(c) : null)))));
+  const local = [...v.historial].reverse();
+  $('vista').replaceChildren(...[
+    el('div', { className: 'arriba' }, boton(`‹ ${v.nombre}`, volver, 'texto'), botonIcono('campana', 'Actualizar los cambios', () => cargarVersiones(v))),
+    el('h1', { textContent: '🔔 Cambios' }),
+    el('p', { className: 'tenue', textContent: 'Lo que se ha guardado en el viaje los últimos 30 días. Toca un cambio para verlo, o deshaz una tanda si fue un error.' }),
+    estado?.cargando || !estado ? el('p', { className: 'tenue', textContent: 'Cargando los cambios…' }) : null,
+    estado?.fallo ? el('p', { className: 'tenue', textContent: 'No se pudieron cargar los cambios de la nube. Revisa la conexión.' }) : null,
+    ...tandas.map(tanda),
+    estado && !estado.cargando && !estado.fallo && !tandas.length
+      ? el('p', { textContent: lista.length ? 'Desde que se guarda el historial, nadie ha cambiado nada.' : 'Aún no hay historial en la nube.' }) : null,
+    // Sin la nube, al menos lo que llegó a este móvil (sin poder deshacerlo, que necesita las versiones).
+    estado?.fallo && local.length ? el('h2', { className: 'apartado', textContent: 'Lo que llegó a este móvil' }) : null,
+    ...(estado?.fallo ? local.map((e) => el('section', { className: 'tanda-cambios' },
+      el('h3', { textContent: `${e.quien} · ${cuando(e.fecha)}` }),
+      el('ul', {}, ...e.cambios.map((c) => el('li', {}, el('button', { type: 'button', className: 'cambio', onclick: () => irACambio(v, c) },
+        el('span', { textContent: c.texto }), c.antes !== undefined || c.ahora !== undefined ? antesAhora(c) : null)))))) : []),
+  ].filter(Boolean));
+}
+
+/** Deshace una tanda de cambios (lo que pasó de la versión anterior a esa), respetando lo que se hizo después. */
+async function deshacerTanda(v, t) {
+  const quien = t.datos.editadoPor || 'alguien';
+  const resumen = t.cambios.slice(0, 5).map((c) => `• ${c.texto}`).join('\n') + (t.cambios.length > 5 ? `\n• y ${t.cambios.length - 5} más` : '');
+  if (!confirm(`¿Deshacer lo que hizo ${quien}?\n\n${resumen}\n\nLo que se haya cambiado después se queda como está.`)) return;
+  const [final] = validarViajes({ viajes: [{ ...deshacerCambio(t.previa.datos, t.datos, datosNube(v)), id: v.id }] });
+  actualizarViaje(v, final);
+  guardar();
+  versionesDe.delete(v.id);
+  avisar(`Deshecho lo que hizo ${quien}.`, { texto: 'Ver', hacer: () => ir(v.id) });
+  // Tras subirlo, la lista se recarga y el «deshacer» aparece como un cambio más (que también se puede deshacer).
+  setTimeout(() => { if (abierto === v.id && pantalla === 'cambios') cargarVersiones(v); }, 4000);
 }
 
 function pintarConsejos(v) {

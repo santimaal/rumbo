@@ -1075,14 +1075,14 @@ test('los lugares que el asistente no pudo situar los sitúa la app al abrir el 
 test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje()], { novedadesVistas: false });
-  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '24'); sessionStorage.setItem('vista', '1'); } });
+  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '26'); sessionStorage.setItem('vista', '1'); } });
   await page.goto('/');
   const ventana = page.getByRole('dialog', { name: /Novedades de Rumbo/ });
   await expect(ventana).toBeVisible();
   // Con una sola versión no hay título por versión, ni restos como «null».
-  await expect(ventana).toContainText('trayecto del aeropuerto al hotel');
+  await expect(ventana).toContainText('la campanita de arriba');
   await expect(ventana).not.toContainText('null');
-  await expect(ventana).not.toContainText('Cada lugar tiene un botón para editarlo');
+  await expect(ventana).not.toContainText('vuelve a salir el número');
   await ventana.getByRole('button', { name: 'Entendido' }).click();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Rumbo' })).toBeVisible();
@@ -1090,7 +1090,7 @@ test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) 
   // Desde Ajustes se pueden volver a ver.
   await page.getByRole('button', { name: 'Ajustes' }).click();
   await page.getByRole('button', { name: 'Ver novedades' }).click();
-  await expect(ventana).toContainText('Cada lugar tiene un botón para editarlo');
+  await expect(ventana).toContainText('vuelve a salir el número');
 });
 
 test('a quien estrena la app no se le enseñan novedades', async ({ page }) => {
@@ -1380,6 +1380,29 @@ test('ver solo un día, ocultarlo o volver a verlos todos no mueve la pantalla',
   expect(Math.abs(await arriba() - 200)).toBeLessThanOrEqual(2);
 });
 
+test('viendo solo el día 1, abrir «Sin día» no aparta el día 1 de la pantalla', async ({ page }) => {
+  await sinRed(page);
+  await page.setViewportSize({ width: 390, height: 700 });
+  const muchos = (dia, n) => Array.from({ length: n }, (_, i) => lugar(`${dia}${i}`, `Sitio ${dia}-${i}`, 41.89 + i * 0.002, 12.48 + dia * 0.01, dia));
+  await sembrar(page, [viaje({ dias: 2, ocultos: [0, 2], lugares: [...muchos(0, 4), ...muchos(1, 5), ...muchos(2, 3)] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  await expect(page.locator('.dia[data-dia="1"] .tramo').first()).toBeVisible();
+  const dia1 = page.locator('.dia[data-dia="1"]');
+  await page.evaluate(() => scrollBy(0, document.querySelector('.dia[data-dia="1"]').getBoundingClientRect().top - 250));
+  const arriba = async () => Math.round((await dia1.boundingBox()).y);
+  expect(Math.abs(await arriba() - 250)).toBeLessThanOrEqual(2);
+  await page.getByRole('button', { name: 'Mostrar los lugares sin día' }).dispatchEvent('click');
+  await expect(page.locator('.parada', { hasText: 'Sitio 0-0' })).toBeAttached();
+  expect(Math.abs(await arriba() - 250)).toBeLessThanOrEqual(2);
+  // Un día de debajo que estaba oculto se despliega hacia abajo: su cabecera no se mueve.
+  const dia2 = page.locator('.dia[data-dia="2"]');
+  const antes = Math.round((await dia2.boundingBox()).y);
+  await page.getByRole('button', { name: 'Mostrar el día 2' }).dispatchEvent('click');
+  await expect(page.locator('.parada', { hasText: 'Sitio 2-0' })).toBeAttached();
+  expect(Math.abs(Math.round((await dia2.boundingBox()).y) - antes)).toBeLessThanOrEqual(2);
+});
+
 test('en «Sin día» solo se reparten al organizar los marcados; los demás se quedan como alternativas', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje({ lugares: [
@@ -1486,16 +1509,46 @@ test('los cambios de los demás se guardan 30 días y cada uno lleva a lo cambia
   })]);
   await page.goto('/');
   await page.getByText('Roma', { exact: true }).click();
+  // Sin conexión con la nube, la pestaña de la campanita enseña lo que llegó a este móvil.
   await page.getByRole('button', { name: /Cambios de los demás/ }).click();
-  const hoja = page.getByRole('dialog', { name: 'Cambios de los demás' });
-  await expect(hoja).toContainText('Marta ·');
-  await hoja.getByRole('button', { name: /nota de «Panteón»/ }).click();
-  await expect(hoja).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Lo que llegó a este móvil' })).toBeVisible();
+  await expect(page.locator('.tanda-cambios')).toContainText('Marta ·');
+  await page.getByRole('button', { name: /nota de «Panteón»/ }).click();
   // El día 2 estaba oculto: se enseña para ver el cambio, que queda resaltado con cómo estaba antes.
   const panteon = page.locator('.parada', { hasText: 'Panteón' });
   await expect(panteon).toHaveClass(/resaltado/);
   await expect(panteon.locator('.antes-ahora')).toHaveText('sin nota → Entrada gratis');
-  await page.getByRole('button', { name: /Cambios de los demás/ }).click();
-  await hoja.getByRole('button', { name: /consejo «Agua»/ }).click();
+  await page.getByRole('button', { name: 'Cambios del viaje' }).click();
+  await page.getByRole('button', { name: /consejo «Agua»/ }).click();
   await expect(page.getByRole('heading', { name: 'Notas y consejos' })).toBeVisible();
+});
+
+test('la campanita enseña los cambios de cada versión y deja deshacer una tanda', async ({ page }) => {
+  await sinRed(page);
+  const base = { nombre: 'Roma', destino: 'Roma, Italia', dias: 3, hoteles: [], consejos: [], tareas: [], probar: [], notasDia: {} };
+  const l = (id, nombre, dia, extra = {}) => ({ id, nombre, lat: 41.89, lon: 12.49, dia, ...extra });
+  const v91 = { ...base, editadoPor: 'Santi', lugares: [l('a', 'Coliseo', 1), l('w', 'Plaza', 3)] };
+  const v92 = { ...base, editadoPor: 'Marta', lugares: [l('a', 'Coliseo', 1), l('w', 'Plaza', 2)] };
+  const v93 = { ...base, editadoPor: 'Santi', lugares: [l('a', 'Coliseo', 1, { nota: 'Entradas compradas' }), l('w', 'Plaza', 2)] };
+  await page.route('**/rest/v1/rpc/leer_versiones', (r) => r.fulfill({ json: [
+    { version: 93, datos: v93, guardado: new Date().toISOString() },
+    { version: 92, datos: v92, guardado: new Date(Date.now() - 6e5).toISOString() },
+    { version: 91, datos: v91, guardado: new Date(Date.now() - 12e5).toISOString() },
+  ] }));
+  await sembrar(page, [viaje({ ...v93, nube: { id: 'prueba0001', version: 93 } })]);
+  page.on('dialog', (d) => d.accept());
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  await page.getByRole('button', { name: 'Cambios del viaje' }).click();
+  await expect(page.getByRole('heading', { name: '🔔 Cambios' })).toBeVisible();
+  const marta = page.locator('.tanda-cambios', { hasText: 'Marta ·' });
+  await expect(marta).toContainText('ha movido «Plaza»');
+  await expect(marta).toContainText('Día 3 → Día 2');
+  await expect(page.locator('.tanda-cambios', { hasText: 'Santi ·' })).toContainText('ha cambiado la nota de «Coliseo»');
+  await marta.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(page.locator('#aviso')).toContainText('Deshecho lo que hizo Marta');
+  const lugares = (await guardados(page))[0].lugares;
+  expect(lugares.find((x) => x.id === 'w').dia).toBe(3);
+  // Lo que se hizo después (la nota de Santi) se queda.
+  expect(lugares.find((x) => x.id === 'a').nota).toBe('Entradas compradas');
 });

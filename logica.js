@@ -1028,6 +1028,13 @@ export function fusionar(base, mia, suya) {
   };
 }
 
+/**
+ * Deshace lo que cambió de `antes` a `despues` sobre el viaje de ahora, sin tocar lo que se haya cambiado luego:
+ * es juntar «volver a antes» con lo de ahora, tomando `despues` como la versión común. Lo que se añadió se quita,
+ * lo que se quitó vuelve y lo que se cambió recupera su valor, salvo que alguien lo haya vuelto a cambiar después.
+ */
+export const deshacerCambio = (antes, despues, ahora) => fusionar(despues, ahora, antes);
+
 /** Qué ha cambiado otra persona, en pocas palabras: "ha añadido 2 lugares y ha quitado 1 consejo". */
 export function resumenCambios(antes, despues) {
   const ids = (l) => new Set((l ?? []).map((x) => x.id));

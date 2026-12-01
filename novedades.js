@@ -2,6 +2,13 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 27,
+    cosas: [
+      '🔔 En un viaje compartido, la campanita de arriba abre los cambios de los últimos 30 días: quién hizo qué y cuándo. Toca un cambio para verlo, y si fue un error, «Deshacer» lo quita sin tocar lo que se hizo después.',
+      'Viendo solo un día, abrir «Sin día» ya no lo aparta de la pantalla.',
+    ],
+  },
+  {
     version: 26,
     cosas: [
       'En «Sin día» vuelve a salir el número de cada lugar; la casilla para repartirlo va junto al nombre.',

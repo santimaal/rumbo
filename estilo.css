@@ -313,3 +313,5 @@ html { touch-action: pan-x pan-y; }
 .video { flex-wrap: nowrap; }
 .video input { flex: 1; }
 .quitar-video { width: 40px; flex: none; }
+.tanda-cambios > .fila { justify-content: space-between; margin-top: 14px; }
+.tanda-cambios > .fila h3 { margin: 0; }
