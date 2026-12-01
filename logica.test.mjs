@@ -621,3 +621,13 @@ console.log('vídeos y cambios: correcto');
   assert.equal(deshacerCambio(v1, v2, otraVez).lugares.find((l) => l.id === 'a').dia, 4);
 }
 console.log('deshacer: correcto');
+
+// Avisos: vídeos nuevos y cambio de sitio de un lugar.
+{
+  const lugar = { id: 'a', nombre: 'Sephora', lat: 50.0726, lon: 14.4019, dia: 1 };
+  const antes = { editadoPor: 'Marta', lugares: [lugar] };
+  assert.equal(describirCambio(antes, { editadoPor: 'Marta', lugares: [{ ...lugar, videos: ['https://tiktok.com/x'] }] }), 'Marta ha añadido un vídeo a «Sephora»');
+  assert.equal(describirCambio(antes, { editadoPor: 'Marta', lugares: [{ ...lugar, lat: 50.0851, lon: 14.4252 }] }), 'Marta ha cambiado dónde está «Sephora»');
+  assert.equal(describirCambio(antes, { editadoPor: 'Marta', lugares: [{ ...lugar, lat: 50.07261 }] }), null);
+}
+console.log('avisos nuevos: correcto');

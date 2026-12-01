@@ -2,7 +2,9 @@
 // Habla MCP por HTTP (JSON-RPC, sin sesiones) y guarda con las mismas funciones que usa la app,
 // así que lo que crea se abre en Rumbo con su enlace y se sincroniza como cualquier viaje compartido.
 // La lógica es la de la app en el commit indicado (jsDelivr la sirve desde GitHub); al cambiarla, se pone el nuevo commit.
-import { validarViajes, datosNube, organizar, adivinarCategoria, enZona, CATEGORIAS, TIPOS_CONSEJO } from 'https://cdn.jsdelivr.net/gh/santimaal/rumbo@d98f9fa/logica.js';
+import {
+  validarViajes, datosNube, organizar, adivinarCategoria, categoriaOsm, enZona, enlaceSeguro, CATEGORIAS, TIPOS_CONSEJO,
+} from 'https://cdn.jsdelivr.net/gh/santimaal/rumbo@112ca60/logica.js';
 
 const SUPABASE = 'https://centngtgakviminnkkva.supabase.co';
 const CLAVE = 'sb_publishable_dVqHWB9XsMJZ8AOVrFVGrw_1goCCoFT';
@@ -62,6 +64,7 @@ async function photon(consulta, zona) {
     direccion: [...new Set([[p.street, p.housenumber].filter(Boolean).join(' '), p.city, p.country].filter(Boolean))].join(', '),
     lon: g.coordinates[0],
     lat: g.coordinates[1],
+    tipo: categoriaOsm(p.osm_key, p.osm_value),
   }));
 }
 
@@ -129,10 +132,12 @@ async function prepararLugares(pedidos = [], viaje) {
       perdidos.push(nombre);
       continue;
     }
+    const { tipo: delMapa, ...donde } = sitio;
     lugares.push({
-      id: crypto.randomUUID(), nombre, ...sitio, enlace: '', nota: String(l.nota ?? '').slice(0, 5000),
+      id: crypto.randomUUID(), nombre, ...donde, nota: String(l.nota ?? '').slice(0, 5000),
+      videos: (Array.isArray(l.videos) ? l.videos : []).map((u) => enlaceSeguro(String(u).trim())).filter(Boolean).slice(0, 10),
       dia: entero(l.dia, 1, viaje.dias) ?? 0,
-      tipo: CATEGORIAS.some((c) => c.id === l.categoria) ? l.categoria : adivinarCategoria(`${nombre} ${sitio.direccion}`),
+      tipo: CATEGORIAS.some((c) => c.id === l.categoria) ? l.categoria : delMapa || adivinarCategoria(`${nombre} ${sitio.direccion}`),
       estancia: entero(l.minutos, 5, 600) ?? 0,
     });
   }
@@ -160,7 +165,7 @@ function describir(v, codigo) {
     const del = v.lugares.filter((l) => l.dia === d);
     if (!del.length) continue;
     lineas.push('', d ? `Día ${d}:` : 'Sin día:');
-    for (const l of del) lineas.push(`- ${l.nombre} (${nombreCategoria(l.tipo)})${l.nota ? ` — ${l.nota}` : ''}`);
+    for (const l of del) lineas.push(`- ${l.nombre} (${nombreCategoria(l.tipo)})${l.nota ? ` — ${l.nota}` : ''}${l.videos?.length ? ` · ${l.videos.length === 1 ? '1 vídeo' : `${l.videos.length} vídeos`}` : ''}`);
   }
   if (v.consejos.length) {
     lineas.push('', 'Consejos:');
@@ -208,7 +213,7 @@ const ACCIONES = {
       tareas: prepararLista(a.pendientes, 'texto', 'hecha'), probar: prepararLista(a.para_probar, 'nombre', 'probado'),
     }] });
     // Sin días puestos, se reparten como lo hace Organizar en la app: por cercanía y con los hoteles.
-    if (v.lugares.length && v.lugares.every((l) => !l.dia)) v = { ...v, lugares: organizar(v) };
+    if (v.lugares.length && v.lugares.every((l) => !l.dia)) v = { ...v, lugares: organizar(v, { todos: true }) };
     const codigo = await rpc('crear_viaje', { p_datos: datosNube(v) });
     return [
       `Viaje creado. Ábrelo en el móvil con este enlace para añadirlo a Rumbo: ${APP}#v=${codigo}`,
@@ -245,7 +250,7 @@ const ACCIONES = {
           `Añadido a «${v.nombre}»: ${[cuantos(lugares.length + porSituar.length, 'lugar', 'lugares'), cuantos(consejos.length, 'consejo', 'consejos'),
             tareas.length ? cuantos(tareas.length, 'pendiente', 'pendientes') : '', probar.length ? cuantos(probar.length, 'plato para probar', 'platos para probar') : '',
             a.nota ? 'la nota' : ''].filter(Boolean).join(', ')}.`,
-          lugares.some((l) => !l.dia) ? 'Los lugares sin día quedan en «Sin día»: en la app, Organizar los reparte.' : '',
+          lugares.some((l) => !l.dia) ? 'Los lugares sin día quedan en «Sin día» como alternativas: en la app, se marcan los que se quieran y Organizar los reparte.' : '',
           perdidos.length ? `No encontré en el mapa: ${perdidos.join(', ')}.` : '',
           '', describir(nuevo, codigo),
         ].filter((x, i, todo) => x || i === todo.length - 2).join('\n');
@@ -264,6 +269,7 @@ const lugarEsquema = {
     categoria: { type: 'string', enum: CATEGORIAS.map((c) => c.id), description: 'Si no se pone, se deduce del nombre.' },
     nota: { type: 'string', description: 'Algo útil sobre el sitio: reservar, qué pedir, horarios.' },
     minutos: { type: 'integer', minimum: 5, maximum: 600, description: 'Tiempo que se suele pasar allí.' },
+    videos: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'Opcional: enlaces de vídeos sobre el sitio (TikTok, reels, YouTube).' },
   },
   required: ['nombre'],
 };

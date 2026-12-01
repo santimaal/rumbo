@@ -95,6 +95,10 @@ export function describirCambio(antes, ahora) {
     if ((a.estancia || 0) !== (b.estancia || 0) && b.estancia) partes.push(`ha puesto ${minutosTexto(b.estancia)} en ${entre(b.nombre)}`);
     if (a.tipo !== b.tipo && CATEGORIAS[b.tipo]) partes.push(`ha pasado ${entre(b.nombre)} a ${CATEGORIAS[b.tipo]}`);
     if (a.nombre !== b.nombre) partes.push(`ha cambiado ${entre(a.nombre)} por ${entre(b.nombre)}`);
+    const videos = (x) => (Array.isArray(x.videos) ? x.videos.length : x.enlace ? 1 : 0);
+    if (videos(b) > videos(a)) partes.push(`ha añadido ${videos(b) - videos(a) === 1 ? 'un vídeo' : `${videos(b) - videos(a)} vídeos`} a ${entre(b.nombre)}`);
+    // Más de unos 20 m: es otra dirección (u otra tienda de la cadena), no un redondeo.
+    if (Math.abs((a.lat ?? 0) - (b.lat ?? 0)) > 0.0002 || Math.abs((a.lon ?? 0) - (b.lon ?? 0)) > 0.0003) partes.push(`ha cambiado dónde está ${entre(b.nombre)}`);
   }
   if (!partes.length) {
     const orden = (lista, dia) => (Array.isArray(lista) ? lista : []).filter((x) => (x.dia ?? 0) === dia && l.siguen.some(([, b]) => b.id === x.id)).map((x) => x.id);
