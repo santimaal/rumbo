@@ -1355,6 +1355,31 @@ test('se puede ver solo un día y volver a verlos todos', async ({ page }) => {
   await expect(page.locator('.parada', { hasText: 'Vaticano' })).toBeVisible();
 });
 
+test('ver solo un día, ocultarlo o volver a verlos todos no mueve la pantalla', async ({ page }) => {
+  await sinRed(page);
+  await page.setViewportSize({ width: 390, height: 700 });
+  const muchos = (dia) => Array.from({ length: 5 }, (_, i) => lugar(`${dia}${i}`, `Sitio ${dia}-${i}`, 41.89 + i * 0.002, 12.48 + dia * 0.01, dia));
+  await sembrar(page, [viaje({ dias: 3, lugares: [...muchos(1), ...muchos(2), ...muchos(3)] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  const dia2 = page.locator('.dia[data-dia="2"]');
+  // Se espera a que estén las rutas, que repintan la pantalla al llegar.
+  await expect(page.locator('.dia[data-dia="3"] .tramo').first()).toBeVisible();
+  await page.evaluate(() => scrollBy(0, document.querySelector('.dia[data-dia="2"]').getBoundingClientRect().top - 200));
+  const arriba = async () => Math.round((await dia2.boundingBox()).y);
+  expect(Math.abs(await arriba() - 200)).toBeLessThanOrEqual(2);
+  await page.getByRole('button', { name: 'Ver solo el día 2' }).click();
+  await expect(page.locator('.aviso-solo')).toBeVisible();
+  expect(Math.abs(await arriba() - 200)).toBeLessThanOrEqual(2);
+  // Sin desplazarse hasta el botón, para medir solo lo que hace la app.
+  await page.getByRole('button', { name: 'Ver todos' }).dispatchEvent('click');
+  await expect(page.locator('.aviso-solo')).toHaveCount(0);
+  expect(Math.abs(await arriba() - 200)).toBeLessThanOrEqual(2);
+  // Ocultar el día de encima tampoco hace saltar el que se está mirando.
+  await page.getByRole('button', { name: 'Ocultar el día 2' }).click();
+  expect(Math.abs(await arriba() - 200)).toBeLessThanOrEqual(2);
+});
+
 test('en «Sin día» solo se reparten al organizar los marcados; los demás se quedan como alternativas', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje({ lugares: [

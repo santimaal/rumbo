@@ -1128,16 +1128,31 @@ function filtrosCategoria(v) {
     chip('Todos', null), ...presentes.map((c) => chip(`${c.icono} ${c.nombre}`, c.id)));
 }
 
+/**
+ * Cambia qué días se ven sin que salte la pantalla: el día `dia` se queda donde estaba, aunque los de encima
+ * se plieguen o se desplieguen.
+ */
+function sinMoverse(dia, cambiar) {
+  const cual = () => document.querySelector(`.dia[data-dia="${dia}"]`);
+  const antes = cual()?.getBoundingClientRect().top;
+  cambiar();
+  const ahora = cual()?.getBoundingClientRect().top;
+  if (antes !== undefined && ahora !== undefined) scrollBy(0, ahora - antes);
+}
+
 function alternarDia(v, dia) {
-  v.ocultos = v.ocultos.includes(dia) ? v.ocultos.filter((d) => d !== dia) : [...v.ocultos, dia];
-  guardar();
+  sinMoverse(dia, () => {
+    v.ocultos = v.ocultos.includes(dia) ? v.ocultos.filter((d) => d !== dia) : [...v.ocultos, dia];
+    guardar();
+  });
 }
 
 /** Deja a la vista un solo día (y en el mapa solo su ruta); los demás quedan ocultos. */
 function soloDia(v, dia) {
-  v.ocultos = Array.from({ length: v.dias + 1 }, (_, d) => d).filter((d) => d !== dia);
-  guardar();
-  scrollTo(0, 0);
+  sinMoverse(dia, () => {
+    v.ocultos = Array.from({ length: v.dias + 1 }, (_, d) => d).filter((d) => d !== dia);
+    guardar();
+  });
 }
 
 /** Si solo se ve un día, cuál; null si se ven varios o ninguno. */
@@ -1151,7 +1166,7 @@ function avisoSolo(v) {
   if (dia === null) return null;
   return el('div', { className: 'aviso-solo' },
     el('span', { textContent: `👁 Viendo solo ${dia ? `el día ${dia}` : 'los lugares sin día'}` }),
-    boton('Ver todos', () => { v.ocultos = []; guardar(); }, 'texto'));
+    boton('Ver todos', () => sinMoverse(dia, () => { v.ocultos = []; guardar(); }), 'texto'));
 }
 
 /** Un día oculto solo deja su cabecera, y desaparece del mapa, para centrarse en los demás. */
@@ -1527,12 +1542,12 @@ function parada(v, l, i, hermanos, llegada = null, horas = null) {
   const ponerNota = (t) => { l.nota = t; };
   const asa = el('button', { type: 'button', className: 'asa', textContent: '⠿', ariaLabel: `Arrastrar ${l.nombre}`, title: 'Arrastra para mover' });
   const li = el('li', { className: 'parada' },
-    l.dia ? el('b', { textContent: i + 1 }) : casillaOrganizar(l),
+    el('b', { textContent: i + 1 }),
     asa,
     lineaTramo(llegada),
     el('div', { className: 'ficha' },
       el('div', {},
-        el('div', { className: 'nombre-lugar' }, botonCategoria(l), enlace(l.nombre, enlaceLugar(appMapas(), l, v.destino), 'titulo')),
+        el('div', { className: 'nombre-lugar' }, l.dia ? null : casillaOrganizar(l), botonCategoria(l), enlace(l.nombre, enlaceLugar(appMapas(), l, v.destino), 'titulo')),
         el('small', { textContent: l.direccion }), avisoSede(v, l), lineaHorario(v, l, horas), horas ? botonHoras(l, horas) : null),
       l.foto ? miniatura(l, v.destino) : null),
     nota(l.nota, `Nota de ${l.nombre}`, ponerNota),
@@ -1758,13 +1773,27 @@ function arrastrar(e, v, l, li) {
   addEventListener('pointercancel', soltar);
 }
 
+/**
+ * Lo que encuadra el mapa: la ruta de cada día que se ve, con el hotel en el que empieza y acaba (así, el día en que
+ * se cambia de hotel salen los dos y los demás días solo el suyo), y los lugares sin día si se ven.
+ * Si no se ve ninguna ruta, todo el viaje con sus hoteles.
+ */
+function puntosEncuadre(v) {
+  const visibles = Array.from({ length: v.dias + 1 }, (_, d) => d).filter((d) => !v.ocultos.includes(d));
+  const puntos = visibles.flatMap((d) => {
+    const lugares = v.lugares.filter((l) => l.dia === d);
+    if (!lugares.length) return [];
+    return d ? puntosDelDia(v, d, lugares) : lugares;
+  });
+  return puntos.length ? puntos : [...v.lugares, ...v.hoteles];
+}
+
 async function pintarMapa(div, v) {
   let limites;
   try {
     const estilo = await estiloMapa(oscuro());
     if (!div.isConnected) return;
-    const visibles = v.lugares.filter((l) => !v.ocultos.includes(l.dia));
-    const puntos = [...(visibles.length ? visibles : v.lugares), ...v.hoteles].map((l) => [l.lon, l.lat]);
+    const puntos = puntosEncuadre(v).map((l) => [l.lon, l.lat]);
     limites = puntos.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(puntos[0], puntos[0]));
     mapa = new maplibregl.Map({
       container: div, style: estilo, bounds: limites, fitBoundsOptions: { padding: 40, maxZoom: 15 },

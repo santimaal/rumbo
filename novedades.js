@@ -2,6 +2,15 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 26,
+    cosas: [
+      'En «Sin día» vuelve a salir el número de cada lugar; la casilla para repartirlo va junto al nombre.',
+      'Viendo un solo día, el mapa se centra en su ruta: el otro hotel solo sale si ese día pasas por él.',
+      'Ver solo un día, ocultarlo o volver a verlos todos ya no te sube arriba del todo.',
+      '💱 En el conversor, el botón ⇅ va entre los dos importes, que ocupan todo el ancho.',
+    ],
+  },
+  {
     version: 25,
     cosas: [
       '✈︎ El trayecto del aeropuerto al hotel (y del hotel al aeropuerto el último día) sale aparte, con lo que se tarda en transporte público, en taxi y andando si está cerca, su enlace para ir y el botón para verlo en el mapa.',

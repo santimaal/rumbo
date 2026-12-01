@@ -254,10 +254,20 @@ html { touch-action: pan-x pan-y; }
 .maplibregl-map { touch-action: none; }
 .en-papelera { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--raya); }
 .en-papelera small { display: block; color: var(--tenue); }
-/* Conversor: los dos importes juntos y el botón para pasar el número de uno a otro, a la derecha. */
-.monedas { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 8px; align-items: center; }
-.monedas label { grid-column: 1; }
-.pasar-moneda { grid-column: 2; grid-row: 1 / 3; align-self: center; width: 44px; height: 44px; }
+/* Conversor: los dos importes a todo el ancho y, encima de ellos, el botón ⇅ centrado entre los dos campos. */
+.monedas { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 6px; position: relative; }
+.monedas label { display: contents; }
+.monedas label span { font-weight: 600; }
+.monedas label:first-child > span { grid-row: 1; }
+.monedas label:first-child > input { grid-row: 2; }
+.monedas label:nth-child(2) > span { grid-row: 3; }
+.monedas label:nth-child(2) > input { grid-row: 4; }
+.monedas label > * { grid-column: 1; }
+.pasar-moneda {
+  grid-column: 1; grid-row: 2 / 5; justify-self: end; align-self: center; z-index: 1; margin-right: 12px;
+  width: 44px; height: 44px; border-radius: 50%; background: var(--fondo); border: 1px solid var(--raya); box-shadow: 0 1px 4px #0003;
+}
+.pasar-moneda:disabled { opacity: 1; color: var(--tenue); }
 /* Editar un lugar. */
 .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .dos select { width: 100%; }
@@ -270,8 +280,8 @@ html { touch-action: pan-x pan-y; }
 .otra-sede { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; color: var(--aviso, var(--tenue)); font-size: 14px; }
 .otra-sede .texto { padding: 4px; min-height: 0; font-weight: 650; }
 .otra-sede[hidden] { display: none; }
-/* «Sin día»: la casilla ocupa el sitio del número de la parada. */
-.marcar-organizar { position: absolute; left: 0; top: 0; width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer; }
+/* «Sin día»: la casilla para repartirlo va delante del nombre; el número sigue en su sitio. */
+.marcar-organizar { flex: none; width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer; }
 .marcar-organizar input { width: 26px; height: 26px; margin: 0; padding: 0; accent-color: var(--marca); cursor: pointer; }
 .ayuda-sin-dia { margin: 6px 0 0; font-size: 14px; }
 /* Trayecto aeropuerto ↔ hotel, aparte de la ruta del día. */
