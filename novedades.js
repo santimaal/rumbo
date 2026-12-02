@@ -2,6 +2,13 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 29,
+    cosas: [
+      '🍽️ Cada restaurante puede ser para comer o para cenar (al editarlo, en «Para»). Si su nota empieza por «Comida» o «Cena», ya lo sabe, y al organizar lo respeta.',
+      '📍 Organizar → «Solo añadir los marcados»: mete lo que marques en «Sin día» en el día y el sitio donde menos te desvías, sin tocar el orden que ya tienes.',
+    ],
+  },
+  {
     version: 28,
     cosas: [
       '🗺️ Organizar hace rutas más cortas: ordena las visitas sabiendo dónde desayunas y dónde cenas, y pone la comida donde menos te desvías a la hora de comer. Ya no te manda a comer al otro lado para luego volver.',

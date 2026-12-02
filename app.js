@@ -2,7 +2,7 @@ import {
   extraerLugares, parecido, organizar, distanciaKm, largo, extremosDelDia, minutosUtiles, enlaceLugar, enlacesRuta,
   enlaceSeguro, fotoDe, diasValidos, validarViajes, TIPOS_CONSEJO, coincide, tramosRuta, claveRuta, duracion, horarioDelDia, tiempoDe, bandera,
   empaquetar, desempaquetar, mismoViaje, actualizarViaje, CATEGORIAS, adivinarCategoria, mejorHueco,
-  ordenarDias, estanciaDe, minutosTramo, hora, agenda, datosNube, fusionar, resumenCambios, detallarCambios, anotarCambios, videosDe, deshacerCambio,
+  ordenarDias, estanciaDe, minutosTramo, hora, agenda, datosNube, fusionar, resumenCambios, detallarCambios, anotarCambios, videosDe, deshacerCambio, turnoDe, meterMarcados,
   atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, enlaceTrayecto, traslados, puntosCercanos, lejania, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede,
 } from './logica.js';
 import {
@@ -1656,9 +1656,14 @@ function avisoSede(v, l) {
 function editarLugar(v, l) {
   const f = $('form-lugar');
   f.reset();
-  const { nombre, tipo, dia, estancia, nota: campoNota, busca } = f.elements;
+  const { nombre, tipo, dia, estancia, turno, nota: campoNota, busca } = f.elements;
   nombre.value = l.nombre;
   tipo.replaceChildren(...CATEGORIAS.map((c) => el('option', { value: c.id, textContent: `${c.icono} ${c.nombre}`, selected: c.id === l.tipo })));
+  // Solo los restaurantes: si son para comer o para cenar (por defecto, lo que diga la nota).
+  turno.value = turnoDe(l);
+  const verTurno = () => { $('campo-turno').hidden = tipo.value !== 'comida'; };
+  tipo.onchange = verTurno;
+  verTurno();
   dia.replaceChildren(...Array.from({ length: v.dias + 1 }, (_, d) => el('option', { value: d, textContent: d ? `Día ${d}` : 'Sin día', selected: d === l.dia })));
   const tiempo = estanciaDe(l);
   estancia.replaceChildren(...[...new Set([...ESTANCIAS, tiempo])].sort((a, b) => a - b)
@@ -1741,6 +1746,7 @@ function editarLugar(v, l) {
     }
     l.nombre = nombre.value.trim() || l.nombre;
     l.tipo = tipo.value;
+    l.turno = l.tipo === 'comida' ? turno.value : '';
     // Si no se toca, el tiempo sigue al de la categoría.
     if (Number(estancia.value) !== tiempo) l.estancia = Number(estancia.value);
     Object.assign(l, videosDe({ videos: leerVideos() }));
@@ -2053,8 +2059,17 @@ async function organizarViaje(v) {
       valor: 'todo',
     },
     v.lugares.some((l) => l.dia) ? { texto: '📅 Cada día por separado', detalle: 'Solo ordena las paradas de cada día; ninguna cambia de día', valor: 'dias' } : null,
+    // Para añadir algo sin deshacer un orden puesto a mano.
+    marcados && v.lugares.some((l) => l.dia) ? {
+      texto: `📍 Solo añadir ${marcados === 1 ? 'el marcado' : `los ${marcados} marcados`}`,
+      detalle: 'Los mete en el día y el sitio donde menos te desvías, sin tocar el orden de lo demás', valor: 'marcados',
+    } : null,
   ]);
   if (!como) return;
+  if (como === 'marcados') {
+    reorganizar(v, meterMarcados(v), `${plural(marcados, 'lugar añadido', 'lugares añadidos')} a la ruta.`);
+    return;
+  }
   reorganizar(v, como === 'todo' ? organizar(v, conPuesta(v)) : ordenarDias(v, conPuesta(v)), como === 'todo' ? 'Viaje reorganizado.' : 'Paradas ordenadas en cada día.');
 }
 

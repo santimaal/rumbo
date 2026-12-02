@@ -340,7 +340,10 @@ function ordenarDia(v, dia, lugares, puesta = null) {
       return { ruta: r, cenas, km: largo([inicio, ...r, ...conCenas, fin].filter(Boolean)) };
     });
   };
-  const mejor = (comidas.length ? comidas : [null]).flatMap(probar).reduce((a, b) => (b.km < a.km - 1e-9 ? b : a));
+  // Lo marcado como comida o como cena se respeta; lo demás se decide por la ruta.
+  const paraComer = comidas.filter((x) => turnoDe(x) === 'comida');
+  const candidatos = paraComer.length ? paraComer : comidas.filter((x) => turnoDe(x) !== 'cena');
+  const mejor = (candidatos.length ? candidatos : [null]).flatMap(probar).reduce((a, b) => (b.km < a.km - 1e-9 ? b : a));
   const { ruta, cenas } = mejor;
   const miradores = de('mirador');
   if (miradores.length) {
@@ -357,10 +360,66 @@ function ordenarDia(v, dia, lugares, puesta = null) {
   return [...ruta, ...ordenarRuta(de('nocturno'), ruta.at(-1) ?? inicio, fin)];
 }
 
+/**
+ * Si un sitio de comer es para comer a mediodía o para cenar: lo elegido al editarlo o, si no, lo que diga el principio
+ * de su nota («Cena…», «Comida…»). Vacío si da igual.
+ */
+export function turnoDe(l) {
+  if (l.turno === 'comida' || l.turno === 'cena') return l.turno;
+  const nota = sinAcentos(l.nota ?? '').trim();
+  if (/^(cena|cenar)\b/.test(nota)) return 'cena';
+  return /^(comida|comer|almuerzo)\b/.test(nota) ? 'comida' : '';
+}
+
 /** Ordena las paradas dentro de cada día sin cambiar ninguna de día; las que no tienen día quedan igual. */
 export function ordenarDias(v, { puesta = () => null } = {}) {
   const dias = Array.from({ length: v.dias }, (_, i) => i + 1).flatMap((d) => ordenarDia(v, d, v.lugares.filter((l) => l.dia === d), puesta(d)));
   return [...dias, ...v.lugares.filter((l) => !l.dia)];
+}
+
+/**
+ * Mete cada lugar marcado de «Sin día» en el día y el sitio de la ruta donde menos se desvía, sin cambiar el día ni
+ * el orden de lo demás. Los sitios de comer van a su hora (el café al empezar, la comida a mediodía o la cena al
+ * final) y los de copas o de noche, al final. Los días sin tiempo libre solo se usan si no hay otros.
+ */
+export function meterMarcados(v) {
+  const lugares = [...v.lugares];
+  const todos = Array.from({ length: v.dias }, (_, i) => i + 1);
+  const pesos = minutosUtiles(v);
+  const conTiempo = todos.filter((d) => pesos[d - 1] > 0);
+  const dias = conTiempo.length ? conTiempo : todos;
+  for (const l of v.lugares.filter((x) => !x.dia && x.organizar)) {
+    let mejor = null;
+    for (const d of dias) {
+      const paradas = lugares.filter((x) => x.dia === d);
+      const { inicio, fin } = extremosDelDia(v, d);
+      const horas = relojDe(v, d, paradas, inicio);
+      const aAlguienHora = (k) => (k ? horas[k - 1].sale : (horas[0]?.llega ?? DE));
+      const vale = (k) => {
+        if (l.tipo === 'cafe') return k === 0;
+        if (['copas', 'cerveceria', 'nocturno'].includes(l.tipo)) return k === paradas.length;
+        if (l.tipo !== 'comida') return true;
+        const turno = turnoDe(l);
+        const aMediodia = aAlguienHora(k) >= 12 * 60 && aAlguienHora(k) <= 14 * 60 + 30;
+        return turno === 'comida' ? aMediodia : turno === 'cena' ? k === paradas.length : aMediodia || k === paradas.length;
+      };
+      for (let k = 0; k <= paradas.length; k++) {
+        if (!vale(k)) continue;
+        const [antes, despues] = [paradas[k - 1] ?? inicio, paradas[k] ?? fin];
+        const coste = antes && despues ? tramo(antes, l) + tramo(l, despues) - tramo(antes, despues)
+          : antes || despues ? tramo(antes ?? despues, l) : Infinity;
+        if (!mejor || coste < mejor.coste - 1e-9) mejor = { coste, d, k, paradas };
+      }
+    }
+    lugares.splice(lugares.indexOf(l), 1);
+    const { organizar: _, ...limpio } = l;
+    // Sin hueco a su hora en ningún día (o sin días con tiempo), va al final del primero.
+    const { d, k, paradas } = mejor ?? { d: dias[0], k: Infinity, paradas: lugares.filter((x) => x.dia === dias[0]) };
+    const siguiente = paradas[k];
+    const sitio = siguiente ? lugares.indexOf(siguiente) : paradas.length ? lugares.indexOf(paradas.at(-1)) + 1 : lugares.length;
+    lugares.splice(sitio, 0, { ...limpio, dia: d });
+  }
+  return lugares;
 }
 
 /**
@@ -1068,6 +1127,8 @@ export function validarViajes(datos) {
           dia: Number.isInteger(l.dia) && l.dia >= 1 && l.dia <= dias ? l.dia : 0,
           // Sin día: si está marcado para repartirlo entre los días al organizar (si no, es una alternativa).
           organizar: l.organizar === true,
+          // Sitio de comer: para comer a mediodía o para cenar (vacío: lo decide la ruta, o la nota).
+          turno: l.turno === 'comida' || l.turno === 'cena' ? l.turno : '',
           // Otras tiendas de la misma cadena, por si alguna queda más cerca.
           sedes: (Array.isArray(l.sedes) ? l.sedes : []).filter(coordenadas).slice(0, 8)
             .map((s) => ({ direccion: texto(s.direccion, 300), lat: s.lat, lon: s.lon })),

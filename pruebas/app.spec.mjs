@@ -1075,14 +1075,14 @@ test('los lugares que el asistente no pudo situar los sitúa la app al abrir el 
 test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje()], { novedadesVistas: false });
-  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '26'); sessionStorage.setItem('vista', '1'); } });
+  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '28'); sessionStorage.setItem('vista', '1'); } });
   await page.goto('/');
   const ventana = page.getByRole('dialog', { name: /Novedades de Rumbo/ });
   await expect(ventana).toBeVisible();
   // Con una sola versión no hay título por versión, ni restos como «null».
-  await expect(ventana).toContainText('la campanita de arriba');
+  await expect(ventana).toContainText('para comer o para cenar');
   await expect(ventana).not.toContainText('null');
-  await expect(ventana).not.toContainText('vuelve a salir el número');
+  await expect(ventana).not.toContainText('Organizar hace rutas más cortas');
   await ventana.getByRole('button', { name: 'Entendido' }).click();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Rumbo' })).toBeVisible();
@@ -1090,7 +1090,7 @@ test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) 
   // Desde Ajustes se pueden volver a ver.
   await page.getByRole('button', { name: 'Ajustes' }).click();
   await page.getByRole('button', { name: 'Ver novedades' }).click();
-  await expect(ventana).toContainText('vuelve a salir el número');
+  await expect(ventana).toContainText('Organizar hace rutas más cortas');
 });
 
 test('a quien estrena la app no se le enseñan novedades', async ({ page }) => {
@@ -1551,4 +1551,42 @@ test('la campanita enseña los cambios de cada versión y deja deshacer una tand
   expect(lugares.find((x) => x.id === 'w').dia).toBe(3);
   // Lo que se hizo después (la nota de Santi) se queda.
   expect(lugares.find((x) => x.id === 'a').nota).toBe('Entradas compradas');
+});
+
+test('un restaurante se puede marcar para comer o para cenar al editarlo', async ({ page }) => {
+  await sinRed(page);
+  await sembrar(page, [viaje({ lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('t', 'Trattoria', 41.8886, 12.4772, 1, { tipo: 'comida', nota: 'Cena.' })] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  await page.getByRole('button', { name: 'Editar Coliseo' }).click();
+  const hoja = page.getByRole('dialog', { name: 'Editar lugar' });
+  // En lo que no es un restaurante no sale.
+  await expect(hoja.getByRole('combobox', { name: /^Para/ })).toBeHidden();
+  await hoja.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('button', { name: 'Editar Trattoria' }).click();
+  // Lo que dice la nota sale ya elegido.
+  await expect(hoja.getByRole('combobox', { name: /^Para/ })).toHaveValue('cena');
+  await hoja.getByRole('combobox', { name: /^Para/ }).selectOption('comida');
+  await hoja.getByRole('button', { name: 'Guardar' }).click();
+  expect((await guardados(page))[0].lugares.find((x) => x.id === 't').turno).toBe('comida');
+});
+
+test('organizar puede añadir solo los marcados sin día, sin tocar el orden del resto', async ({ page }) => {
+  await sinRed(page);
+  // El día 1 está en un orden puesto a mano (no el más corto): no debe cambiar.
+  await sembrar(page, [viaje({ lugares: [
+    lugar('c', 'Panteón', 41.8986, 12.4769, 1), lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('b', 'Foro Romano', 41.8925, 12.4853, 1),
+    lugar('v', 'Museos Vaticanos', 41.9065, 12.4536, 2), lugar('s', 'Castel Sant Angelo', 41.9031, 12.4663, 0), lugar('t', 'Trevi', 41.9009, 12.4833, 0),
+  ] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  await page.getByLabel('Repartir Castel Sant Angelo entre los días al organizar').check();
+  await page.getByRole('button', { name: 'Organizar' }).click();
+  await page.getByRole('button', { name: /Solo añadir el marcado/ }).click();
+  await expect(page.locator('#aviso')).toContainText('1 lugar añadido a la ruta');
+  const lugares = (await guardados(page))[0].lugares;
+  // Va al principio del día 1, junto al Panteón (1,0 km; el Vaticano queda a 1,1), y el resto sigue igual.
+  expect(lugares.filter((l) => l.dia === 1).map((l) => l.id)).toEqual(['s', 'c', 'a', 'b']);
+  expect(lugares.filter((l) => l.dia === 2).map((l) => l.id)).toEqual(['v']);
+  expect(lugares.find((l) => l.id === 't').dia).toBe(0);
 });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada } from './logica.js';
+import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados } from './logica.js';
 import { describirCambio } from './cambios.js';
 // Como al empezar un viaje: se reparten también todos los que no tienen día.
 const organizarTodo = (v, o = {}) => organizar(v, { ...o, todos: true });
@@ -669,3 +669,40 @@ console.log('comida en ruta: correcto');
   assert.equal(rutaConParada([], { lat: 1, lon: 1 }, null, null, () => false), null);
 }
 console.log('orden exacto: correcto');
+
+// Restaurantes para comer o para cenar: lo elegido, o lo que diga la nota; el organizador lo respeta.
+{
+  assert.equal(turnoDe({ nota: 'Cena (la comida llega en trenecitos).' }), 'cena');
+  assert.equal(turnoDe({ nota: 'Comida rápida, o Ribs of Prague.' }), 'comida');
+  assert.equal(turnoDe({ nota: 'Cocina casera.' }), '');
+  assert.equal(turnoDe({ nota: 'Cena.', turno: 'comida' }), 'comida');
+  const hotel = { nombre: 'Hotel', lat: 50.0907, lon: 14.4339, desde: 1 };
+  const l = (id, tipo, lat, lon, extra = {}) => ({ id, nombre: id, tipo, lat, lon, dia: 1, ...extra });
+  // La cena está de camino y la comida lejos: sin marcar, el organizador las cambiaría.
+  const lugares = [l('visita', 'monumento', 50.075, 14.42, { estancia: 120 }), l('tren', 'comida', 50.077, 14.421, { nota: 'Cena.' }), l('bocata', 'comida', 50.089, 14.43, { nota: 'Comida.' })];
+  const r = ordenarDias({ dias: 1, hoteles: [hotel], lugares });
+  assert.equal(r.at(-1).id, 'tren');
+  assert.ok(r.findIndex((x) => x.id === 'bocata') < r.findIndex((x) => x.id === 'tren'));
+  assert.equal(validarViajes({ viajes: [{ lugares: [{ ...lugares[1], turno: 'cena' }] }] })[0].lugares[0].turno, 'cena');
+  assert.equal(validarViajes({ viajes: [{ lugares: [{ ...lugares[1], turno: 'merienda' }] }] })[0].lugares[0].turno, '');
+}
+console.log('comida o cena: correcto');
+
+// Añadir solo los marcados: cada uno al día y al hueco que menos desvía, sin tocar el orden de lo demás.
+{
+  const hotel = { nombre: 'Hotel', lat: 50.09, lon: 14.43, desde: 1 };
+  const l = (id, dia, lat, lon, extra = {}) => ({ id, nombre: id, tipo: 'monumento', lat, lon, dia, ...extra });
+  const v = { dias: 2, hoteles: [hotel], lugares: [
+    l('a1', 1, 50.09, 14.40), l('a2', 1, 50.09, 14.38),
+    l('b1', 2, 50.06, 14.43), l('b2', 2, 50.05, 14.43),
+    l('marcado', 0, 50.09, 14.39, { organizar: true }), l('alternativa', 0, 50.055, 14.43),
+    l('cena', 0, 50.051, 14.431, { tipo: 'comida', nota: 'Cena.', organizar: true }),
+  ] };
+  const r = meterMarcados(v);
+  const de = (id) => r.find((x) => x.id === id);
+  assert.deepEqual(r.filter((x) => x.dia === 1).map((x) => x.id), ['a1', 'marcado', 'a2']);
+  assert.deepEqual(r.filter((x) => x.dia === 2).map((x) => x.id), ['b1', 'b2', 'cena']);
+  assert.equal(de('alternativa').dia, 0);
+  assert.equal(de('marcado').organizar, undefined);
+}
+console.log('añadir marcados: correcto');
