@@ -2,7 +2,7 @@ import {
   extraerLugares, parecido, organizar, distanciaKm, largo, extremosDelDia, minutosUtiles, enlaceLugar, enlacesRuta,
   enlaceSeguro, fotoDe, diasValidos, validarViajes, TIPOS_CONSEJO, coincide, tramosRuta, claveRuta, duracion, horarioDelDia, tiempoDe, bandera,
   empaquetar, desempaquetar, mismoViaje, actualizarViaje, CATEGORIAS, adivinarCategoria, mejorHueco,
-  ordenarDias, estanciaDe, minutosTramo, hora, agenda, datosNube, fusionar, resumenCambios, detallarCambios, anotarCambios, videosDe, deshacerCambio, turnoDe, meterMarcados,
+  ordenarDias, estanciaDe, minutosTramo, hora, agenda, datosNube, fusionar, resumenCambios, detallarCambios, anotarCambios, videosDe, deshacerCambio, turnoDe, meterMarcados, mismoContenido,
   atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, enlaceTrayecto, traslados, puntosCercanos, lejania, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede,
 } from './logica.js';
 import {
@@ -47,8 +47,8 @@ function persistir() {
   }
 }
 
-const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const tieneCambios = (v) => v.nube && !igual(datosNube(v), v.nube.base);
+// Solo cuenta como cambio lo que cambia el contenido: no el orden de los campos ni quién lo guardó la última vez.
+const tieneCambios = (v) => v.nube && !mismoContenido(datosNube(v), v.nube.base);
 // La base se guarda aparte: si compartiera listas con el viaje, cambiaría con él y no se notaría nada.
 const copiaNube = (v) => structuredClone(datosNube(v));
 
@@ -90,7 +90,7 @@ function aplicarRemoto(v, actual) {
   const baseAntes = v.nube.base;
   const mia = datosNube(v);
   const suya = datosNube(validarViajes({ viajes: [{ lugares: [], ...actual.datos, id: v.id }] })[0]);
-  const propios = !igual(mia, baseAntes);
+  const propios = !mismoContenido(mia, baseAntes);
   const [final] = validarViajes({ viajes: [{ ...(propios ? fusionar(baseAntes, mia, suya) : suya), id: v.id }] });
   actualizarViaje(v, final);
   v.nube = { id: codigo, version: actual.version, pendiente: propios, base: structuredClone(suya) };
@@ -184,6 +184,8 @@ async function subir(id) {
       programarSubida(v);
       return;
     }
+    // Lo que se acaba de subir también queda en el historial de este móvil, como propio.
+    anotarCambios(v, miNombre() || 'Tú', detallarCambios(v.nube.base, datosNube(v)), new Date(), true);
     v.nube = { ...v.nube, version, pendiente: false, base: copiaNube(v) };
     persistir();
     ponerEstado(v, 'al-dia');
@@ -633,8 +635,8 @@ function pintarViaje(v) {
       ].filter(Boolean).join(' · ') || 'vacío' }),
       el('span', { ariaHidden: 'true', textContent: '›' })),
     v.nube && v.historial.length ? el('button', { type: 'button', className: 'abrir-consejos', onclick: () => ir(v.id, 'cambios') },
-      el('span', { textContent: '🕓 Cambios de los demás' }),
-      el('small', { textContent: `último: ${v.historial.at(-1).quien}, ${new Date(v.historial.at(-1).fecha).toLocaleDateString(IDIOMA, { day: 'numeric', month: 'short' })}` }),
+      el('span', { textContent: '🔔 Cambios' }),
+      el('small', { textContent: `último: ${esMio(v.historial.at(-1).quien, v.historial.at(-1).mio) ? 'tú' : v.historial.at(-1).quien}, ${new Date(v.historial.at(-1).fecha).toLocaleDateString(IDIOMA, { day: 'numeric', month: 'short' })}` }),
       el('span', { ariaHidden: 'true', textContent: '›' })) : null,
     tarjetaHoy(v),
     botonCambio(v),
@@ -942,6 +944,9 @@ function lineaHorario(v, l, plan = null) {
   if (horas?.length === 0) return el('small', { className: 'horario cerrado', textContent: '⚠ Cerrado ese día' });
   // Con la hora prevista de llegada, avisa si aún no ha abierto, ya ha cerrado o cierra enseguida.
   const aviso = plan ? avisoHorario(horas, plan.llega) : null;
+  if (plan?.espera > 0 && !aviso) {
+    return el('small', { className: 'horario cerrado', textContent: `⏳ Llegas a las ${hora(plan.llega - plan.espera)} y abre a las ${hora(plan.llega)}: esperas ${duracion(plan.espera)}` });
+  }
   if (aviso) {
     const texto = {
       justo: `⚠ Cierra a las ${hora(aviso.cierra)}: llegas a las ${hora(plan.llega)} y solo tendrías ${duracion(aviso.cierra - plan.llega)}`,
@@ -1348,36 +1353,48 @@ async function cargarVersiones(v) {
   if (abierto === id && pantalla === 'cambios') pintar();
 }
 
+// Qué cambios se ven en la pestaña de la campanita: todos, solo los míos o solo los de los demás.
+let filtroCambios = 'todos';
+const esMio = (quien, mio = false) => mio || (Boolean(miNombre()) && quien === miNombre());
+
 function pintarCambiosViaje(v) {
   const estado = versionesDe.get(v.id);
   if (!estado) cargarVersiones(v);
   const lista = estado?.lista ?? [];
   const cuando = (f) => new Date(f).toLocaleString(IDIOMA, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const pasa = (mio) => filtroCambios === 'todos' || (filtroCambios === 'mios') === mio;
   // Cada versión, comparada con la anterior; la más vieja solo sirve de punto de partida.
   const tandas = lista.slice(0, -1).map((x, i) => ({ ...x, previa: lista[i + 1], cambios: detallarCambios(lista[i + 1].datos, x.datos) }))
-    .filter((t) => t.cambios.length);
+    .filter((t) => t.cambios.length && pasa(esMio(t.datos.editadoPor)));
+  const filtros = el('div', { className: 'filtros', role: 'group', ariaLabel: 'Qué cambios ver' },
+    ...[['todos', 'Todos'], ['mios', 'Míos'], ['demas', 'De los demás']].map(([valor, texto]) => el('button', {
+      type: 'button', className: 'chip', textContent: texto, ariaPressed: String(filtroCambios === valor),
+      onclick: () => { filtroCambios = valor; pintar(); },
+    })));
   const tanda = (t) => el('section', { className: 'tanda-cambios' },
     el('div', { className: 'fila' },
-      el('h3', { textContent: `${t.datos.editadoPor || 'Alguien'} · ${cuando(t.guardado)}` }),
+      el('h3', { textContent: `${esMio(t.datos.editadoPor) ? 'Tú' : t.datos.editadoPor || 'Alguien'} · ${cuando(t.guardado)}` }),
       boton('Deshacer', () => deshacerTanda(v, t), 'texto peligro')),
     el('ul', {}, ...t.cambios.map((c) => el('li', {},
       el('button', { type: 'button', className: 'cambio', onclick: () => irACambio(v, c) },
         el('span', { textContent: c.texto }),
         c.antes !== undefined || c.ahora !== undefined ? antesAhora(c) : null)))));
-  const local = [...v.historial].reverse();
+  const local = [...v.historial].reverse().filter((e) => pasa(esMio(e.quien, e.mio)));
   $('vista').replaceChildren(...[
     el('div', { className: 'arriba' }, boton(`‹ ${v.nombre}`, volver, 'texto'), botonIcono('campana', 'Actualizar los cambios', () => cargarVersiones(v))),
     el('h1', { textContent: '🔔 Cambios' }),
     el('p', { className: 'tenue', textContent: 'Lo que se ha guardado en el viaje los últimos 30 días. Toca un cambio para verlo, o deshaz una tanda si fue un error.' }),
+    filtros,
     estado?.cargando || !estado ? el('p', { className: 'tenue', textContent: 'Cargando los cambios…' }) : null,
     estado?.fallo ? el('p', { className: 'tenue', textContent: 'No se pudieron cargar los cambios de la nube. Revisa la conexión.' }) : null,
     ...tandas.map(tanda),
     estado && !estado.cargando && !estado.fallo && !tandas.length
-      ? el('p', { textContent: lista.length ? 'Desde que se guarda el historial, nadie ha cambiado nada.' : 'Aún no hay historial en la nube.' }) : null,
+      ? el('p', { textContent: !lista.length ? 'Aún no hay historial en la nube.' : filtroCambios === 'mios' ? 'No has cambiado nada en los últimos 30 días.'
+        : filtroCambios === 'demas' ? 'Nadie más ha cambiado nada en los últimos 30 días.' : 'Desde que se guarda el historial, nadie ha cambiado nada.' }) : null,
     // Sin la nube, al menos lo que llegó a este móvil (sin poder deshacerlo, que necesita las versiones).
     estado?.fallo && local.length ? el('h2', { className: 'apartado', textContent: 'Lo que llegó a este móvil' }) : null,
     ...(estado?.fallo ? local.map((e) => el('section', { className: 'tanda-cambios' },
-      el('h3', { textContent: `${e.quien} · ${cuando(e.fecha)}` }),
+      el('h3', { textContent: `${esMio(e.quien, e.mio) ? 'Tú' : e.quien} · ${cuando(e.fecha)}` }),
       el('ul', {}, ...e.cambios.map((c) => el('li', {}, el('button', { type: 'button', className: 'cambio', onclick: () => irACambio(v, c) },
         el('span', { textContent: c.texto }), c.antes !== undefined || c.ahora !== undefined ? antesAhora(c) : null)))))) : []),
   ].filter(Boolean));
@@ -1579,6 +1596,21 @@ function campoVideos(caja, videos, nombre) {
   return () => [...caja.querySelectorAll('input')].map((c) => enlaceSeguro(c.value.trim())).filter(Boolean);
 }
 
+/**
+ * En «Sin día», para qué es un restaurante o café al repartirlo: si es para un turno concreto y ese día ya hay uno,
+ * ocupa su sitio y el que había pasa a «Sin día».
+ */
+function selectorTurno(l) {
+  const opciones = [['', l.tipo === 'cafe' ? 'Para desayunar' : 'Comida o cena'], ['desayuno', 'Desayuno'], ['comida', 'Comida'], ['cena', 'Cena']];
+  return el('select', {
+    className: 'turno', ariaLabel: `Para qué es ${l.nombre}`,
+    onchange: (e) => {
+      l.turno = e.target.value;
+      guardar();
+    },
+  }, ...opciones.map(([valor, texto]) => el('option', { value: valor, textContent: texto, selected: (l.turno || '') === valor })));
+}
+
 /** En «Sin día», la casilla para que Organizar lo reparta entre los días; sin marcar se queda como alternativa. */
 function casillaOrganizar(l) {
   return el('label', { className: 'marcar-organizar', title: 'Repartirlo entre los días al organizar' },
@@ -1622,7 +1654,7 @@ function parada(v, l, i, hermanos, llegada = null, horas = null) {
     el('div', { className: 'ficha' },
       el('div', {},
         el('div', { className: 'nombre-lugar' }, l.dia ? null : casillaOrganizar(l), botonCategoria(l), enlace(l.nombre, enlaceLugar(appMapas(), l, v.destino), 'titulo')),
-        el('small', { textContent: l.direccion }), avisoSede(v, l), lineaHorario(v, l, horas), horas ? botonHoras(l, horas) : null),
+        el('small', { textContent: l.direccion }), !l.dia && ['comida', 'cafe'].includes(l.tipo) ? selectorTurno(l) : null, avisoSede(v, l), lineaHorario(v, l, horas), horas ? botonHoras(l, horas) : null),
       l.foto ? miniatura(l, v.destino) : null),
     nota(l.nota, `Nota de ${l.nombre}`, ponerNota),
     el('div', { className: 'fila' },
@@ -1656,12 +1688,25 @@ function avisoSede(v, l) {
 function editarLugar(v, l) {
   const f = $('form-lugar');
   f.reset();
-  const { nombre, tipo, dia, estancia, turno, nota: campoNota, busca } = f.elements;
+  const { nombre, tipo, dia, estancia, turno, horario, nota: campoNota, busca } = f.elements;
+  // El horario, como en OpenStreetMap; debajo, lo que la app entiende para el día elegido.
+  horario.value = l.horario ?? '';
+  const explicarHorario = () => {
+    const texto = horario.value.trim();
+    const d = Number(dia.value);
+    const semana = d ? diaSemana(v, d) : null;
+    const rangos = texto && semana !== null ? horarioDelDia(texto, semana) : null;
+    $('lugar-horario-ayuda').textContent = !texto ? 'Sin horario: el organizador no pone condiciones. Días en inglés: Mo Tu We Th Fr Sa Su.'
+      : !v.fecha || !d ? 'Con la fecha del viaje y un día elegido, el organizador lo tendrá en cuenta.'
+        : rangos === null ? 'No entiendo ese formato. Ejemplos: 10:00-18:00 · Mo-Fr 09:00-20:00; Sa 10:00-18:00 · 24/7'
+          : rangos.length ? `Ese día abre ${rangos.map((r) => r.replace('-', '–')).join(' y ')}.` : 'Ese día está cerrado.';
+  };
+  horario.oninput = explicarHorario;
   nombre.value = l.nombre;
   tipo.replaceChildren(...CATEGORIAS.map((c) => el('option', { value: c.id, textContent: `${c.icono} ${c.nombre}`, selected: c.id === l.tipo })));
   // Solo los restaurantes: si son para comer o para cenar (por defecto, lo que diga la nota).
   turno.value = turnoDe(l);
-  const verTurno = () => { $('campo-turno').hidden = tipo.value !== 'comida'; };
+  const verTurno = () => { $('campo-turno').hidden = !['comida', 'cafe'].includes(tipo.value); };
   tipo.onchange = verTurno;
   verTurno();
   dia.replaceChildren(...Array.from({ length: v.dias + 1 }, (_, d) => el('option', { value: d, textContent: d ? `Día ${d}` : 'Sin día', selected: d === l.dia })));
@@ -1699,7 +1744,11 @@ function editarLugar(v, l) {
   };
   if (l.sedes?.length) pintarOpciones(conSedes(), 'Otras tiendas de la cadena:');
   else $('lugar-opciones').replaceChildren();
-  dia.onchange = () => { if (!opciones.length && l.sedes?.length) pintarOpciones(conSedes(), 'Otras tiendas de la cadena:'); };
+  dia.onchange = () => {
+    explicarHorario();
+    if (!opciones.length && l.sedes?.length) pintarOpciones(conSedes(), 'Otras tiendas de la cadena:');
+  };
+  explicarHorario();
 
   let consulta = 0;
   const buscarOtra = async () => {
@@ -1746,9 +1795,11 @@ function editarLugar(v, l) {
     }
     l.nombre = nombre.value.trim() || l.nombre;
     l.tipo = tipo.value;
-    l.turno = l.tipo === 'comida' ? turno.value : '';
+    l.turno = ['comida', 'cafe'].includes(l.tipo) ? turno.value : '';
     // Si no se toca, el tiempo sigue al de la categoría.
     if (Number(estancia.value) !== tiempo) l.estancia = Number(estancia.value);
+    // Vacío y no sin definir: así no se vuelve a buscar el de OpenStreetMap.
+    l.horario = horario.value.trim();
     Object.assign(l, videosDe({ videos: leerVideos() }));
     l.nota = campoNota.value.trim();
     const nuevoDia = Number(dia.value);
@@ -2067,7 +2118,10 @@ async function organizarViaje(v) {
   ]);
   if (!como) return;
   if (como === 'marcados') {
-    reorganizar(v, meterMarcados(v), `${plural(marcados, 'lugar añadido', 'lugares añadidos')} a la ruta.`);
+    const nuevos = meterMarcados(v);
+    // Los que ceden su sitio a uno marcado para el mismo turno (comida, cena, desayuno).
+    const apartados = nuevos.filter((l) => !l.dia && v.lugares.find((x) => x.id === l.id)?.dia).map((l) => `«${l.nombre}»`);
+    reorganizar(v, nuevos, `${plural(marcados, 'lugar añadido', 'lugares añadidos')} a la ruta.${apartados.length ? ` ${apartados.join(', ')} ${apartados.length === 1 ? 'pasa' : 'pasan'} a «Sin día».` : ''}`);
     return;
   }
   reorganizar(v, como === 'todo' ? organizar(v, conPuesta(v)) : ordenarDias(v, conPuesta(v)), como === 'todo' ? 'Viaje reorganizado.' : 'Paradas ordenadas en cada día.');

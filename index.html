@@ -95,9 +95,14 @@
       <label>Día <select name="dia"></select></label>
     </div>
     <label>Tiempo allí <select name="estancia"></select></label>
+    <label>Horario
+      <input name="horario" autocomplete="off" spellcheck="false" placeholder="10:00-18:00   ·   Mo-Fr 09:00-20:00; Sa 10:00-18:00">
+      <small id="lugar-horario-ayuda" class="tenue"></small>
+    </label>
     <label id="campo-turno">Para
       <select name="turno">
         <option value="">Comida o cena (lo decide la ruta)</option>
+        <option value="desayuno">Desayunar</option>
         <option value="comida">Comer a mediodía</option>
         <option value="cena">Cenar</option>
       </select>

@@ -30,10 +30,28 @@ async function vapid() {
   return claves;
 }
 
+/**
+ * Desde dónde contar lo que ha hecho quien guardó lo último: la última versión que guardó otra persona, o el último
+ * aviso si es más reciente. Así no se le atribuye lo que cambió otro sin que se avisara (con el historial de versiones).
+ */
+async function baseDe(viaje, aviso) {
+  const quien = aviso.ahora?.editadoPor ?? '';
+  const [otra] = await sql`
+    select version, datos from viajes_versiones
+     where viaje = ${viaje} and coalesce(datos->>'editadoPor', '') <> ${quien}
+     order by version desc limit 1`;
+  if (!otra) return aviso.antes;
+  if (aviso.antes) {
+    const [avisada] = await sql`select max(version) as version from viajes_versiones where viaje = ${viaje} and datos = ${sql.json(aviso.antes)}`;
+    if (avisada?.version != null && avisada.version >= otra.version) return aviso.antes;
+  }
+  return otra.datos;
+}
+
 async function avisar(viaje, autor) {
   const [{ preparar_aviso: aviso }] = await sql`select preparar_aviso(${viaje}, ${autor})`;
   if (!aviso) return { enviados: 0, motivo: 'sin aviso' };
-  const cuerpo = describirCambio(aviso.antes, aviso.ahora);
+  const cuerpo = describirCambio(await baseDe(viaje, aviso).catch(() => aviso.antes), aviso.ahora);
   if (!cuerpo || !aviso.destinos.length) return { enviados: 0, motivo: cuerpo ? 'nadie más con avisos' : 'sin cambios' };
   const { publica, privada } = await vapid();
   const carga = JSON.stringify({ titulo: aviso.ahora.nombre || 'Rumbo', cuerpo, viaje });

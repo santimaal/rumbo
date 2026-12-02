@@ -2,6 +2,17 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 30,
+    cosas: [
+      '🕐 Organizar respeta los horarios de apertura: si llegas antes de que abra espera, y no te deja un museo para cuando ya cierra. Los miradores van antes de la puesta de sol y la comida a mediodía.',
+      'El horario de cada lugar se puede poner o corregir al editarlo (por ejemplo «10:00-18:00» o «Mo-Fr 09:00-20:00; Sa 10:00-18:00»), y te dice cómo lo entiende ese día.',
+      '⏳ En la ruta se ve si toca esperar a que abra un sitio.',
+      '🔔 Los avisos de un viaje compartido cuentan solo lo que ha hecho esa persona, y si alguien abre el viaje sin cambiar nada no se avisa.',
+      'En la 🔔 también salen tus cambios, como «Tú», con un filtro para ver todos, solo los tuyos o solo los de los demás.',
+      '🍽️ En «Sin día», cada restaurante o café dice para qué es (desayuno, comida o cena). Al añadirlo con «Solo añadir los marcados», si ese día ya había uno para eso, ocupa su sitio y el otro pasa a «Sin día».',
+    ],
+  },
+  {
     version: 29,
     cosas: [
       '🍽️ Cada restaurante puede ser para comer o para cenar (al editarlo, en «Para»). Si su nota empieza por «Comida» o «Cena», ya lo sabe, y al organizar lo respeta.',

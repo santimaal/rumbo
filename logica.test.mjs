@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados } from './logica.js';
+import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados, aperturaDe, rutaConHoras, mismoContenido } from './logica.js';
 import { describirCambio } from './cambios.js';
 // Como al empezar un viaje: se reparten también todos los que no tienen día.
 const organizarTodo = (v, o = {}) => organizar(v, { ...o, todos: true });
@@ -706,3 +706,60 @@ console.log('comida o cena: correcto');
   assert.equal(de('marcado').organizar, undefined);
 }
 console.log('añadir marcados: correcto');
+
+// Horarios: el organizador espera a que abra, acaba antes de que cierre y lo tiene en cuenta al ordenar.
+{
+  // Sábado 12 de diciembre de 2026 es el día 3 de un viaje que empieza el jueves 10.
+  const base = { dias: 3, fecha: '2026-12-10', hoteles: [{ nombre: 'Hotel', lat: 50.0907, lon: 14.4339, desde: 1 }] };
+  assert.deepEqual(aperturaDe(base, 3, { horario: 'Mo-Fr 09:00-20:00; Sa 10:00-18:00' }), [[600, 1080]]);
+  assert.equal(aperturaDe(base, 3, { horario: 'Mo-Fr 09:00-20:00' }), null);
+  assert.equal(aperturaDe({ ...base, fecha: '' }, 3, { horario: '10:00-18:00' }), null);
+  const l = (id, lat, lon, extra = {}) => ({ id, nombre: id, tipo: 'monumento', lat, lon, dia: 3, ...extra });
+  // El museo (2 h, cierra a las 18:00) estaba el último por cercanía; con su horario va antes.
+  const museo = l('museo', 50.0789, 14.431, { horario: '10:00-18:00', estancia: 120 });
+  const otros = [l('a', 50.087, 14.421, { estancia: 120 }), l('b', 50.0865, 14.4114, { estancia: 120 }), l('c', 50.082, 14.427, { estancia: 90 })];
+  const v = { ...base, lugares: [...otros, museo] };
+  const r = ordenarDias(v).filter((x) => x.dia === 3);
+  const plan = agenda(v, 3, r, r.map((x, i) => minutosTramo(i ? r[i - 1] : base.hoteles[0], x)));
+  const i = r.indexOf(r.find((x) => x.id === 'museo'));
+  assert.ok(plan.horas[i].sale <= 18 * 60, `el museo acaba a las ${hora(plan.horas[i].sale)}`);
+  // Si se llega antes de que abra, la visita empieza al abrir.
+  const pronto = rutaConHoras([l('callejon', 50.092, 14.404, { horario: '16:00-22:00', estancia: 30 })], { v: base, dia: 3, empieza: 15 * 60 });
+  assert.equal(pronto.length, 1);
+  const espera = agenda(base, 3, pronto, [0]);
+  assert.equal(espera.horas[0].llega, 16 * 60);
+  // Imposible de cumplir: null (y el organizador sigue como antes).
+  assert.equal(rutaConHoras([l('x', 50, 14, { horario: '10:00-10:30', estancia: 60 })], { v: base, dia: 3, empieza: 9 * 60 }), null);
+}
+console.log('horarios: correcto');
+
+// Mismo contenido aunque cambie el orden de los campos o quién lo guardó: no se sube ni se avisa.
+assert.ok(mismoContenido({ nombre: 'Praga', dias: 5, editadoPor: 'IA' }, { dias: 5, nombre: 'Praga', editadoPor: 'Marta' }));
+assert.ok(mismoContenido({ lugares: [{ id: 'a', nota: 'x', foto: undefined }] }, { lugares: [{ nota: 'x', id: 'a' }] }));
+assert.ok(!mismoContenido({ lugares: [{ id: 'a', dia: 2 }] }, { lugares: [{ id: 'a', dia: 3 }] }));
+assert.ok(!mismoContenido({ lugares: [{ id: 'a' }, { id: 'b' }] }, { lugares: [{ id: 'b' }, { id: 'a' }] }));
+console.log('mismo contenido: correcto');
+
+// Marcado para comer (o cenar, o desayunar): si ese día ya hay uno, ocupa su sitio y el otro pasa a «Sin día».
+{
+  const hotel = { nombre: 'Hotel', lat: 50.09, lon: 14.43, desde: 1 };
+  const l = (id, dia, lat, lon, extra = {}) => ({ id, nombre: id, tipo: 'monumento', lat, lon, dia, ...extra });
+  const v = { dias: 2, hoteles: [hotel], lugares: [
+    l('museo', 1, 50.079, 14.431, { estancia: 120 }), l('porks', 1, 50.086, 14.41, { tipo: 'comida', nota: 'Comida.' }), l('plaza', 1, 50.087, 14.421),
+    l('castillo', 2, 50.09, 14.40), l('glaubic', 2, 50.0876, 14.4035, { tipo: 'comida', turno: 'comida' }),
+    l('mcdonalds', 0, 50.0805, 14.428, { tipo: 'comida', turno: 'comida', organizar: true }),
+  ] };
+  const r = meterMarcados(v);
+  const de = (id) => r.find((x) => x.id === id);
+  assert.deepEqual(r.filter((x) => x.dia === 1).map((x) => x.id), ['museo', 'mcdonalds', 'plaza']);
+  assert.equal(de('porks').dia, 0);
+  assert.equal(de('glaubic').dia, 2);
+  // «Comida o cena»: se suma sin quitar nada.
+  const sinTurno = meterMarcados({ ...v, lugares: v.lugares.map((x) => (x.id === 'mcdonalds' ? { ...x, turno: '' } : x)) });
+  assert.equal(sinTurno.find((x) => x.id === 'porks').dia, 1);
+  // Lo de desayunar va con los cafés, a primera hora, al organizar el día.
+  assert.equal(turnoDe({ nota: 'Desayuno. Comprar el abono.' }), 'desayuno');
+  const dia = ordenarDias({ dias: 1, hoteles: [hotel], lugares: [l('a', 1, 50.087, 14.421), l('b', 1, 50.0865, 14.4114), l('bocata', 1, 50.0875, 14.42, { tipo: 'comida', turno: 'desayuno' })] });
+  assert.equal(dia[0].id, 'bocata');
+}
+console.log('turnos al añadir: correcto');

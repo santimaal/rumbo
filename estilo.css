@@ -316,3 +316,4 @@ html { touch-action: pan-x pan-y; }
 .tanda-cambios > .fila { justify-content: space-between; margin-top: 14px; }
 .tanda-cambios > .fila h3 { margin: 0; }
 #campo-turno[hidden] { display: none; }
+.parada select.turno { height: 36px; margin-top: 4px; font-size: 15px; padding: 2px 28px 2px 8px; }
