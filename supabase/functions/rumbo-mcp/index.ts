@@ -3,8 +3,8 @@
 // así que lo que crea se abre en Rumbo con su enlace y se sincroniza como cualquier viaje compartido.
 // La lógica es la de la app en el commit indicado (jsDelivr la sirve desde GitHub); al cambiarla, se pone el nuevo commit.
 import {
-  validarViajes, datosNube, organizar, adivinarCategoria, categoriaOsm, enZona, enlaceSeguro, CATEGORIAS, TIPOS_CONSEJO,
-} from 'https://cdn.jsdelivr.net/gh/santimaal/rumbo@112ca60/logica.js';
+  validarViajes, datosNube, organizar, adivinarCategoria, categoriaOsm, enZona, enlaceSeguro, CATEGORIAS, TIPOS_CONSEJO, TURNOS,
+} from 'https://cdn.jsdelivr.net/gh/santimaal/rumbo@5d22d2a/logica.js';
 
 const SUPABASE = 'https://centngtgakviminnkkva.supabase.co';
 const CLAVE = 'sb_publishable_dVqHWB9XsMJZ8AOVrFVGrw_1goCCoFT';
@@ -138,6 +138,8 @@ async function prepararLugares(pedidos = [], viaje) {
       videos: (Array.isArray(l.videos) ? l.videos : []).map((u) => enlaceSeguro(String(u).trim())).filter(Boolean).slice(0, 10),
       dia: entero(l.dia, 1, viaje.dias) ?? 0,
       tipo: CATEGORIAS.some((c) => c.id === l.categoria) ? l.categoria : delMapa || adivinarCategoria(`${nombre} ${sitio.direccion}`),
+      turno: TURNOS.includes(l.para) ? l.para : '',
+      horario: typeof l.horario === 'string' ? l.horario.slice(0, 300) : undefined,
       estancia: entero(l.minutos, 5, 600) ?? 0,
     });
   }
@@ -270,6 +272,8 @@ const lugarEsquema = {
     nota: { type: 'string', description: 'Algo útil sobre el sitio: reservar, qué pedir, horarios.' },
     minutos: { type: 'integer', minimum: 5, maximum: 600, description: 'Tiempo que se suele pasar allí.' },
     videos: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'Opcional: enlaces de vídeos sobre el sitio (TikTok, reels, YouTube).' },
+    para: { type: 'string', enum: TURNOS, description: 'Solo restaurantes y cafés: si es para desayunar, comer o cenar. El organizador lo respeta.' },
+    horario: { type: 'string', description: 'Opcional: horario como en OpenStreetMap ("10:00-18:00", "Mo-Fr 09:00-20:00; Sa 10:00-18:00"). El organizador lo respeta.' },
   },
   required: ['nombre'],
 };
