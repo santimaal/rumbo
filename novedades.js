@@ -2,6 +2,13 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 28,
+    cosas: [
+      '🗺️ Organizar hace rutas más cortas: ordena las visitas sabiendo dónde desayunas y dónde cenas, y pone la comida donde menos te desvías a la hora de comer. Ya no te manda a comer al otro lado para luego volver.',
+      'Para aplicarlo a un viaje ya organizado: Organizar → Cada día por separado.',
+    ],
+  },
+  {
     version: 27,
     cosas: [
       '🔔 En un viaje compartido, la campanita de arriba abre los cambios de los últimos 30 días: quién hizo qué y cuándo. Toca un cambio para verlo, y si fue un error, «Deshacer» lo quita sin tocar lo que se hizo después.',

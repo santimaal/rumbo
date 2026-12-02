@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio } from './logica.js';
+import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada } from './logica.js';
 import { describirCambio } from './cambios.js';
 // Como al empezar un viaje: se reparten también todos los que no tienen día.
 const organizarTodo = (v, o = {}) => organizar(v, { ...o, todos: true });
@@ -631,3 +631,41 @@ console.log('deshacer: correcto');
   assert.equal(describirCambio(antes, { editadoPor: 'Marta', lugares: [{ ...lugar, lat: 50.07261 }] }), null);
 }
 console.log('avisos nuevos: correcto');
+
+// Si ya es hora de comer al empezar el día, la comida va en el hueco que menos desvía, no delante de todo.
+{
+  const hotel = { nombre: 'Hotel', lat: 50.0907, lon: 14.4339, desde: 1 };
+  const l = (id, tipo, lat, lon, estancia = 0) => ({ id, nombre: id, tipo, lat, lon, dia: 1, estancia });
+  const v = {
+    dias: 1, hoteles: [hotel], ida: { llegada: '11:40' }, lugares: [
+      l('koruna', 'comida', 50.0855, 14.4217), l('republiky', 'compras', 50.0888, 14.4306, 45),
+      l('plaza', 'monumento', 50.0874, 14.421, 60), l('puente', 'monumento', 50.0862, 14.4136, 45), l('cipu', 'comida', 50.0859, 14.4199),
+    ],
+  };
+  assert.deepEqual(ordenarDias(v).map((x) => x.id), ['republiky', 'koruna', 'plaza', 'puente', 'cipu']);
+}
+console.log('comida en ruta: correcto');
+
+// El orden exacto: coincide con probar todas las combinaciones, y la parada de la comida cumple su condición.
+{
+  let semilla = 7;
+  const azar = () => { semilla = (semilla * 16807) % 2147483647; return semilla / 2147483647; };
+  const punto = (id) => ({ id, lat: 50 + azar() * 0.05, lon: 14.4 + azar() * 0.08 });
+  function* perms(a, n = a.length) { if (n <= 1) { yield a.slice(); return; } for (let i = 0; i < n; i++) { yield* perms(a, n - 1); const j = n % 2 ? 0 : i; [a[j], a[n - 1]] = [a[n - 1], a[j]]; } }
+  for (let prueba = 0; prueba < 5; prueba++) {
+    const [ini, fin, ...ps] = Array.from({ length: 9 }, (_, i) => punto(`p${i}`));
+    let mejor = Infinity;
+    for (const p of perms([...ps])) mejor = Math.min(mejor, largo([ini, ...p, fin]));
+    assert.ok(Math.abs(largo([ini, ...rutaCorta(ps, ini, fin), fin]) - mejor) < 1e-9);
+    // La comida tiene que ir la tercera: de las rutas que lo cumplen, la más corta.
+    const [comer, ...resto] = ps;
+    const vale = (orden) => orden.indexOf(comer) === 2;
+    let mejorConParada = Infinity;
+    for (const p of perms([...ps])) if (vale(p)) mejorConParada = Math.min(mejorConParada, largo([ini, ...p, fin]));
+    const orden = rutaConParada(resto, comer, ini, fin, vale);
+    assert.ok(vale(orden));
+    assert.ok(Math.abs(largo([ini, ...orden, fin]) - mejorConParada) < 1e-9);
+  }
+  assert.equal(rutaConParada([], { lat: 1, lon: 1 }, null, null, () => false), null);
+}
+console.log('orden exacto: correcto');

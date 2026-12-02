@@ -50,6 +50,95 @@ export function parecido(a, b) {
 const tramo = (a, b) => (a && b ? distanciaKm(a, b) : 0);
 export const largo = (puntos) => puntos.slice(1).reduce((s, p, i) => s + tramo(puntos[i], p), 0);
 
+const EXACTO = 10;
+
+/**
+ * Para cada grupo de lugares y cada uno de ellos como último, el camino más corto saliendo de `desde` que pasa por
+ * todos los del grupo y acaba en ese (programación dinámica sobre los subconjuntos). `camino(m, i)` lo reconstruye.
+ */
+function caminos(lugares, desde) {
+  const n = lugares.length;
+  const M = 1 << n;
+  const coste = new Float64Array(M * n).fill(Infinity);
+  const previo = new Int8Array(M * n).fill(-1);
+  for (let i = 0; i < n; i++) coste[(1 << i) * n + i] = tramo(desde, lugares[i]);
+  for (let m = 1; m < M; m++) {
+    for (let i = 0; i < n; i++) {
+      const c = coste[m * n + i];
+      if (!(m & (1 << i)) || c === Infinity) continue;
+      for (let j = 0; j < n; j++) {
+        if (m & (1 << j)) continue;
+        const nm = m | (1 << j);
+        const valor = c + distanciaKm(lugares[i], lugares[j]);
+        if (valor < coste[nm * n + j] - 1e-12) {
+          coste[nm * n + j] = valor;
+          previo[nm * n + j] = i;
+        }
+      }
+    }
+  }
+  const camino = (mascara, ultimo) => {
+    const orden = [];
+    for (let m = mascara, i = ultimo; i !== -1;) {
+      orden.unshift(lugares[i]);
+      const anterior = previo[m * n + i];
+      m &= ~(1 << i);
+      i = anterior;
+    }
+    return orden;
+  };
+  return { coste: (m, i) => coste[m * n + i], camino };
+}
+
+/**
+ * El orden más corto de verdad para pasar por todos los lugares, de `inicio` a `fin` (si los hay), probando todas las
+ * combinaciones de forma eficiente. Con muchos lugares tardaría demasiado: entonces se usa el orden aproximado.
+ */
+export function rutaCorta(lugares, inicio = null, fin = null) {
+  const n = lugares.length;
+  if (n < 3 || n > EXACTO + 1) return ordenarRuta(lugares, inicio, fin);
+  const { coste, camino } = caminos(lugares, inicio);
+  const todos = (1 << n) - 1;
+  let ultimo = 0;
+  for (let i = 1; i < n; i++) {
+    if (coste(todos, i) + tramo(lugares[i], fin) < coste(todos, ultimo) + tramo(lugares[ultimo], fin) - 1e-12) ultimo = i;
+  }
+  return camino(todos, ultimo);
+}
+
+/**
+ * El orden más corto de `inicio` a `fin` pasando por todos los lugares y por `parada` (la comida), con la condición
+ * `vale(orden)` (que se llegue a ella a su hora). Se prueba qué lugares van antes y cuáles después, cada parte en su
+ * orden más corto, de la combinación más corta a la más larga, y vale la primera que cumple. null si ninguna cumple
+ * o hay demasiados lugares para probarlo todo.
+ */
+export function rutaConParada(lugares, parada, inicio, fin, vale) {
+  const n = lugares.length;
+  if (n > EXACTO) return null;
+  const ida = caminos(lugares, inicio);
+  const vuelta = caminos(lugares, fin);
+  const todos = (1 << n) - 1;
+  const opciones = [];
+  for (let m = 0; m <= todos; m++) {
+    const resto = todos & ~m;
+    const ultimos = m ? [...Array(n).keys()].filter((i) => m & (1 << i)) : [-1];
+    const primeros = resto ? [...Array(n).keys()].filter((j) => resto & (1 << j)) : [-1];
+    for (const i of ultimos) {
+      const antes = i < 0 ? tramo(inicio, parada) : ida.coste(m, i) + distanciaKm(lugares[i], parada);
+      for (const j of primeros) {
+        const despues = j < 0 ? tramo(parada, fin) : distanciaKm(parada, lugares[j]) + vuelta.coste(resto, j);
+        opciones.push([antes + despues, m, i, resto, j]);
+      }
+    }
+  }
+  opciones.sort((a, b) => a[0] - b[0]);
+  for (const [, m, i, resto, j] of opciones.slice(0, 5000)) {
+    const orden = [...(i < 0 ? [] : ida.camino(m, i)), parada, ...(j < 0 ? [] : vuelta.camino(resto, j).reverse())];
+    if (vale(orden)) return orden;
+  }
+  return null;
+}
+
 /** Orden corto para visitar los lugares, saliendo de `inicio` y acabando en `fin` si los hay. */
 // shortcut: distancias en línea recta, cambiar si hacen falta horarios o rutas reales
 export function ordenarRuta(lugares, inicio = null, fin = null) {
@@ -203,21 +292,56 @@ function relojDe(v, dia, lista, inicio) {
 function ordenarDia(v, dia, lugares, puesta = null) {
   const { inicio, fin } = extremosDelDia(v, dia);
   const de = (tipo) => lugares.filter((l) => l.tipo === tipo);
-  const visitas = ordenarRuta(lugares.filter((l) => !esParaComer(l) && l.tipo !== 'mirador'), inicio, fin);
-  const ruta = [...ordenarRuta(de('cafe'), inicio, visitas[0] ?? fin), ...visitas];
+  const sueltas = lugares.filter((l) => !esParaComer(l) && l.tipo !== 'mirador');
   const comidas = de('comida');
-  let cenas = [];
-  if (comidas.length) {
-    const horas = relojDe(v, dia, ruta, inicio);
-    let hueco = horas.findIndex((h) => h.llega >= 13 * 60 || (h.llega >= 12 * 60 && h.sale > 14 * 60 + 30));
-    if (hueco === -1) hueco = ruta.length;
-    // Para comer, el sitio más cerca de donde se está a esa hora; el resto, para cenar al final.
-    const junto = ruta[hueco - 1] ?? ruta[hueco] ?? inicio;
-    if (junto) comidas.sort((a, b) => distanciaKm(a, junto) - distanciaKm(b, junto));
-    const [comer, ...resto] = comidas;
-    ruta.splice(hueco, 0, comer);
-    cenas = resto;
-  }
+  const aterriza = dia === 1 ? minutos(v.ida?.llegada) : null;
+  const empieza = aterriza === null ? DE : aterriza + 90;
+  const aComer = (h) => h >= 12 * 60 && h <= 14 * 60 + 30;
+  // Los cafés, a primera hora camino de las visitas.
+  const cafes = ordenarRuta(de('cafe'), inicio, centro(sueltas) ?? fin);
+  const salida = cafes.at(-1) ?? inicio;
+
+  /**
+   * Un día posible eligiendo qué sitio es la comida (`comer`, o ninguno); los demás sitios de comer son cenas.
+   * Las visitas se ordenan sabiendo dónde se empieza (el café) y dónde se acaba (la cena): así la ruta no da la
+   * vuelta al hotel para luego cruzar hasta el restaurante. La comida va donde menos desvía, a hora de comer.
+   */
+  const probar = (comer) => {
+    const cenas = comidas.filter((x) => x !== comer);
+    const meta = cenas.length ? ordenarRuta(cenas, centro(sueltas) ?? salida, fin)[0] : fin;
+    const opciones = [];
+    // El orden más corto con la comida dentro, llegando a comer a su hora.
+    if (comer) {
+      const aSuHora = (orden) => {
+        const ruta = [...cafes, ...orden];
+        return aComer(relojDe(v, dia, ruta, inicio)[ruta.indexOf(comer)].llega);
+      };
+      const orden = rutaConParada(sueltas, comer, salida, meta, aSuHora);
+      if (orden) opciones.push([...cafes, ...orden]);
+    }
+    // O con las visitas en orden óptimo y la comida metida en el hueco que menos desvía a hora de comer.
+    const ruta = [...cafes, ...rutaCorta(sueltas, salida, meta)];
+    if (comer) {
+      const horas = relojDe(v, dia, ruta, inicio);
+      const horaEn = (k) => (k ? horas[k - 1].sale : empieza);
+      let hueco = horas.findIndex((h) => h.llega >= 13 * 60 || (h.llega >= 12 * 60 && h.sale > 14 * 60 + 30));
+      if (hueco === -1) hueco = ruta.length;
+      const huecos = Array.from({ length: ruta.length + 1 }, (_, k) => k).filter((k) => k >= cafes.length && aComer(horaEn(k)));
+      if (!huecos.length) huecos.push(Math.max(hueco, cafes.length));
+      const desvio = (k) => {
+        const [antes, despues] = [ruta[k - 1] ?? inicio, ruta[k] ?? meta];
+        return tramo(antes, comer) + tramo(comer, despues) - tramo(antes, despues);
+      };
+      ruta.splice(huecos.reduce((a, b) => (desvio(b) < desvio(a) - 1e-9 ? b : a)), 0, comer);
+    }
+    opciones.push(ruta);
+    return opciones.map((r) => {
+      const conCenas = ordenarRuta(cenas, r.at(-1) ?? inicio, fin);
+      return { ruta: r, cenas, km: largo([inicio, ...r, ...conCenas, fin].filter(Boolean)) };
+    });
+  };
+  const mejor = (comidas.length ? comidas : [null]).flatMap(probar).reduce((a, b) => (b.km < a.km - 1e-9 ? b : a));
+  const { ruta, cenas } = mejor;
   const miradores = de('mirador');
   if (miradores.length) {
     // Lo más tarde posible llegando al menos media hora antes de la puesta, si se sabe; si no, al final de la tarde.
