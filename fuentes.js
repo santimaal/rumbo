@@ -1,4 +1,4 @@
-import { distanciaKm, enZona, estimarLlegada, parecido, decodificarPolilinea, categoriaOsm, fotoOsm } from './logica.js';
+import { distanciaKm, enZona, estimarLlegada, parecido, decodificarPolilinea, categoriaOsm, fotoOsm, parecidoFlexible } from './logica.js';
 
 export const IDIOMA = (navigator.language || 'es').split('-')[0];
 
@@ -172,7 +172,7 @@ export async function buscarFoto(lugar) {
   const { entities: nombres = {} } = await wikidata({ action: 'wbgetentities', ids: paginas.map((p) => p.title).join('|'), props: 'labels|aliases' });
   const todos = (e) => [...Object.values(e?.labels ?? {}), ...Object.values(e?.aliases ?? {}).flat()].map((n) => n.value);
   const [mejor] = paginas
-    .map((p) => ({ p, nota: Math.max(0, ...todos(nombres[p.title]).map((n) => parecido(lugar.nombre, n))) }))
+    .map((p) => ({ p, nota: Math.max(0, ...todos(nombres[p.title]).map((n) => parecidoFlexible(lugar.nombre, n))) }))
     .sort((a, b) => b.nota - a.nota);
   return mejor.nota >= 0.5 ? foto(mejor.p) : { foto: '', autoria: '' };
 }
@@ -215,7 +215,7 @@ export async function fotosOsm(lugares) {
     const elegidos = new Map();
     for (const l of tanda) {
       const [mejor] = elements
-        .map((e) => ({ origen: fotoOsm(e.tags), nota: Math.max(0, ...nombresOsm(e.tags ?? {}).map((n) => parecido(l.nombre, n))), e }))
+        .map((e) => ({ origen: fotoOsm(e.tags), nota: Math.max(0, ...nombresOsm(e.tags ?? {}).map((n) => parecidoFlexible(l.nombre, n))), e }))
         .filter(({ origen, nota, e }) => (origen.archivo || origen.wikidata) && nota >= 0.5
           && distanciaKm(l, { lat: e.lat ?? e.center?.lat, lon: e.lon ?? e.center?.lon }) < 0.08)
         .sort((a, b) => b.nota - a.nota);

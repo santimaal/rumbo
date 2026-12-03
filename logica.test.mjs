@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados, aperturaDe, rutaConHoras, mismoContenido, fotoOsm } from './logica.js';
+import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados, aperturaDe, rutaConHoras, mismoContenido, fotoOsm, parecidoFlexible } from './logica.js';
 import { describirCambio } from './cambios.js';
 // Como al empezar un viaje: se reparten también todos los que no tienen día.
 const organizarTodo = (v, o = {}) => organizar(v, { ...o, todos: true });
@@ -773,3 +773,12 @@ assert.equal(fotoOsm({ image: 'https://upload.wikimedia.org/wikipedia/commons/a/
 assert.deepEqual(fotoOsm({ image: 'https://example.com/foto.jpg', wikidata: 'nada' }), { archivo: '', wikidata: '' });
 assert.deepEqual(fotoOsm(), { archivo: '', wikidata: '' });
 console.log('fotos de OpenStreetMap: correcto');
+
+// Para las fotos, la misma palabra con otra terminación cuenta igual; palabras distintas, no.
+assert.equal(parecidoFlexible('Zámek Průhonice', 'Průhonický zámek'), 1);
+assert.equal(parecidoFlexible('Hlava Franze Kafky', 'Hlava Franze Kafka'), 1);
+assert.equal(parecidoFlexible('Karlův most', 'Karlův most'), 1);
+assert.ok(parecidoFlexible('Museo del Prado', 'Museo Reina Sofía') < 0.5);
+assert.ok(parecidoFlexible('Santa María', 'Santo Tomás') < 0.5);
+assert.equal(parecidoFlexible('Bar Pepe', 'Café Central'), 0);
+console.log('parecido para fotos: correcto');

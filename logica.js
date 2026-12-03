@@ -47,6 +47,30 @@ export function parecido(a, b) {
   return comunes ? comunes / (x.size + y.size - comunes) : 0;
 }
 
+// Misma palabra con otra terminación (Průhonice/Průhonický, Kafka/Kafky): comparten casi todo el principio.
+const mismaRaiz = (a, b) => {
+  if (a === b) return true;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return i >= 4 && i >= Math.min(a.length, b.length) - 3;
+};
+
+/** Como `parecido`, pero cuenta como iguales las palabras que solo cambian en la terminación. Para fotos, donde el nombre viene en otro idioma o declinado. */
+export function parecidoFlexible(a, b) {
+  const x = [...palabras(a)];
+  const y = [...palabras(b)];
+  const libres = [...y];
+  let comunes = 0;
+  for (const p of x) {
+    const i = libres.findIndex((q) => mismaRaiz(p, q));
+    if (i >= 0) {
+      libres.splice(i, 1);
+      comunes++;
+    }
+  }
+  return comunes ? comunes / (x.length + y.length - comunes) : 0;
+}
+
 const tramo = (a, b) => (a && b ? distanciaKm(a, b) : 0);
 export const largo = (puntos) => puntos.slice(1).reduce((s, p, i) => s + tramo(puntos[i], p), 0);
 

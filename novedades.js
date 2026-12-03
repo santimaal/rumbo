@@ -2,6 +2,12 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 33,
+    cosas: [
+      '📷 Aún más fotos: un nombre con otra terminación ya no se descarta (por ejemplo «Zámek Průhonice» y «Průhonický zámek»). Los lugares sin foto se vuelven a buscar solos.',
+    ],
+  },
+  {
     version: 32,
     cosas: [
       '📷 Arreglado: muchos sitios conocidos (el Puente de Carlos, el Klementinum…) salían sin foto si su nombre estaba en el idioma del país. Ahora se buscan en todos los idiomas, y los que tenías sin foto se vuelven a buscar solos.',

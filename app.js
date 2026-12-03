@@ -2191,9 +2191,9 @@ async function situarPendientes(v) {
   }
 }
 
-// Lugares sin foto que ya se han vuelto a buscar en este móvil con la búsqueda de la v32 (Wikidata en todos los idiomas y
+// Lugares sin foto que ya se han vuelto a buscar en este móvil con la búsqueda de la v33 (Wikidata en todos los idiomas, tolerando terminaciones, y
 // después OpenStreetMap). Los de antes solo se miraron comparando los nombres en español e inglés.
-const CLAVE_FOTOS_MIRADAS = 'rumbo-fotos-2';
+const CLAVE_FOTOS_MIRADAS = 'rumbo-fotos-3';
 const fotosMiradas = () => {
   try { return new Set(JSON.parse(localStorage.getItem(CLAVE_FOTOS_MIRADAS)) ?? []); } catch { return new Set(); }
 };
