@@ -168,9 +168,11 @@ export async function buscarFoto(lugar) {
   });
   const paginas = query?.pages ?? [];
   if (!paginas.length) return { foto: '', autoria: '' };
-  const nombres = await nombresDe(paginas.map((p) => p.title));
+  // En todos los idiomas y con sus otros nombres: «Karlův most» (como sale en el mapa) no se parece a «Puente de Carlos».
+  const { entities: nombres = {} } = await wikidata({ action: 'wbgetentities', ids: paginas.map((p) => p.title).join('|'), props: 'labels|aliases' });
+  const todos = (e) => [...Object.values(e?.labels ?? {}), ...Object.values(e?.aliases ?? {}).flat()].map((n) => n.value);
   const [mejor] = paginas
-    .map((p) => ({ p, nota: Math.max(0, ...Object.values(nombres[p.title]?.labels ?? {}).map((n) => parecido(lugar.nombre, n.value))) }))
+    .map((p) => ({ p, nota: Math.max(0, ...todos(nombres[p.title]).map((n) => parecido(lugar.nombre, n))) }))
     .sort((a, b) => b.nota - a.nota);
   return mejor.nota >= 0.5 ? foto(mejor.p) : { foto: '', autoria: '' };
 }

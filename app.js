@@ -2191,10 +2191,11 @@ async function situarPendientes(v) {
   }
 }
 
-// Lugares sin foto que ya se han buscado también en OpenStreetMap en este móvil (los de antes de la v31 solo se miraron en Wikidata).
-const CLAVE_FOTOS_OSM = 'rumbo-fotos-osm';
-const fotosOsmMiradas = () => {
-  try { return new Set(JSON.parse(localStorage.getItem(CLAVE_FOTOS_OSM)) ?? []); } catch { return new Set(); }
+// Lugares sin foto que ya se han vuelto a buscar en este móvil con la búsqueda de la v32 (Wikidata en todos los idiomas y
+// después OpenStreetMap). Los de antes solo se miraron comparando los nombres en español e inglés.
+const CLAVE_FOTOS_MIRADAS = 'rumbo-fotos-2';
+const fotosMiradas = () => {
+  try { return new Set(JSON.parse(localStorage.getItem(CLAVE_FOTOS_MIRADAS)) ?? []); } catch { return new Set(); }
 };
 
 let completando = false;
@@ -2205,20 +2206,25 @@ async function completarFotos(v) {
   // Organizar sustituye los objetos mientras se busca: se guarda en el vigente.
   const poner = (id, hallada) => {
     const vigente = v.lugares.find((x) => x.id === id);
-    if (vigente) Object.assign(vigente, hallada);
-    alguna = true;
+    if (vigente && vigente.foto !== hallada.foto) {
+      Object.assign(vigente, hallada);
+      alguna = true;
+    }
   };
   try {
-    const nuevos = v.lugares.filter((x) => x.foto === undefined);
-    for (const l of nuevos) poner(l.id, await buscarFoto(l));
-    const recienBuscados = new Set(nuevos.map((l) => l.id));
-    // Bares, restaurantes y tiendas casi nunca tienen ficha en Wikidata, pero en el mapa a veces enlazan una foto.
-    const miradas = fotosOsmMiradas();
-    const sinFoto = v.lugares.filter((x) => x.foto === '' && (recienBuscados.has(x.id) || !miradas.has(x.id)));
-    if (sinFoto.length) {
-      for (const [id, hallada] of await fotosOsm(sinFoto)) poner(id, hallada);
-      for (const l of sinFoto) miradas.add(l.id);
-      try { localStorage.setItem(CLAVE_FOTOS_OSM, JSON.stringify([...miradas].slice(-2000))); } catch { /* sin espacio: se mirará otra vez */ }
+    const miradas = fotosMiradas();
+    const pendientes = v.lugares.filter((x) => x.foto === undefined || (x.foto === '' && !miradas.has(x.id)));
+    // Primero la foto de Wikidata; si no hay, la que enlace OpenStreetMap (bares, restaurantes y tiendas casi nunca están en Wikidata).
+    const sinFoto = [];
+    for (const l of pendientes) {
+      const hallada = await buscarFoto(l);
+      poner(l.id, hallada);
+      if (!hallada.foto) sinFoto.push(l);
+    }
+    if (sinFoto.length) for (const [id, hallada] of await fotosOsm(sinFoto)) poner(id, hallada);
+    if (pendientes.length) {
+      for (const l of pendientes) miradas.add(l.id);
+      try { localStorage.setItem(CLAVE_FOTOS_MIRADAS, JSON.stringify([...miradas].slice(-2000))); } catch { /* sin espacio: se mirará otra vez */ }
     }
   } catch { /* sin conexión: se reintenta al volver a abrir el viaje */ }
   completando = false;

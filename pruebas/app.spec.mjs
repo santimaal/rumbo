@@ -278,7 +278,7 @@ test('avisa si llegas a un sitio antes de que abra, cuando cierra o justo antes 
   await expect(dia1.locator('.parada', { hasText: 'Panteón' }).locator('.horario')).toHaveText('Ese día abre 09:00–19:00');
 });
 
-test('los bares sin ficha en Wikidata cogen la foto que enlaza OpenStreetMap', async ({ page }) => {
+test('los lugares sin foto la buscan en Wikidata en todos los idiomas y si no, en OpenStreetMap', async ({ page }) => {
   await sinRed(page, { horarios: [
     { type: 'node', lat: 41.8996, lon: 12.4718, tags: { name: 'Bar del Fico', amenity: 'bar', image: 'https://commons.wikimedia.org/wiki/File:Bar_del_Fico_(Roma).jpg' } },
     { type: 'node', lat: 41.8961, lon: 12.4721, tags: { name: 'Da Enzo', amenity: 'restaurant', wikidata: 'Q123' } },
@@ -293,19 +293,24 @@ test('los bares sin ficha en Wikidata cogen la foto que enlaza OpenStreetMap', a
     pages: [{ title: 'File:Bar del Fico (Roma).jpg', imageinfo: [{ mime: 'image/jpeg', thumburl: miniatura('Bar_del_Fico_(Roma).jpg') }] }],
   } } }));
   await page.route('https://www.wikidata.org/**', (route) => {
-    const titulos = new URL(route.request().url()).searchParams.get('titles') ?? '';
-    return route.fulfill({ json: { entities: {}, query: { pages: titulos.includes('Q123')
-      ? [{ title: 'Q123', pageimage: 'Da_Enzo.jpg', thumbnail: { source: miniatura('Da_Enzo.jpg') } }] : [] } } });
+    const q = new URL(route.request().url()).searchParams;
+    const json = (cuerpo) => route.fulfill({ json: cuerpo });
+    if (q.get('titles')?.includes('Q123')) return json({ query: { pages: [{ title: 'Q123', pageimage: 'Da_Enzo.jpg', thumbnail: { source: miniatura('Da_Enzo.jpg') } }] } });
+    // El puente está en Wikidata, pero se llama «Karlův most» solo en checo: hay que mirar todos los idiomas.
+    if (q.get('gsrsearch')?.startsWith('Karlův most')) return json({ query: { pages: [{ title: 'Q194144', pageimage: 'Karluv_most.jpg', thumbnail: { source: miniatura('Karluv_most.jpg') } }] } });
+    if (q.get('ids') === 'Q194144') return json({ entities: { Q194144: { labels: { es: { value: 'Puente de Carlos' }, en: { value: 'Charles Bridge' }, cs: { value: 'Karlův most' } } } } });
+    return json({ entities: {}, query: { pages: [] } });
   });
-  // El bar se buscó antes solo en Wikidata (foto vacía); el restaurante es nuevo (sin buscar).
+  // El bar y el puente se buscaron con la búsqueda de antes (foto vacía); el restaurante es nuevo (sin buscar).
   await sembrar(page, [viaje({ lugares: [
     lugar('a', 'Bar del Fico', 41.8996, 12.4718, 1), lugar('b', 'Da Enzo', 41.8961, 12.4721, 1, { foto: undefined }),
-    lugar('c', 'Caffè Tazza', 41.9009, 12.4833, 1),
+    lugar('c', 'Caffè Tazza', 41.9009, 12.4833, 1), lugar('d', 'Karlův most', 41.902, 12.47, 1),
   ] })]);
   await page.goto('/');
   await page.getByText('Roma', { exact: true }).click();
   await expect(page.getByRole('img', { name: 'Ver Bar del Fico en el mapa' })).toHaveAttribute('src', miniatura('Bar_del_Fico_(Roma).jpg').replace('330px', '250px'));
   await expect(page.getByRole('img', { name: 'Ver Da Enzo en el mapa' })).toHaveAttribute('src', miniatura('Da_Enzo.jpg').replace('330px', '250px'));
+  await expect(page.getByRole('img', { name: 'Ver Karlův most en el mapa' })).toHaveAttribute('src', miniatura('Karluv_most.jpg').replace('330px', '250px'));
   await expect(page.getByRole('img', { name: 'Ver Caffè Tazza en el mapa' })).toHaveCount(0);
   const [v] = await guardados(page);
   expect(v.lugares.find((l) => l.id === 'a').autoria).toBe('https://commons.wikimedia.org/wiki/File:Bar_del_Fico_(Roma).jpg');
@@ -1110,14 +1115,14 @@ test('los lugares que el asistente no pudo situar los sitúa la app al abrir el 
 test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje()], { novedadesVistas: false });
-  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '29'); sessionStorage.setItem('vista', '1'); } });
+  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '31'); sessionStorage.setItem('vista', '1'); } });
   await page.goto('/');
   const ventana = page.getByRole('dialog', { name: /Novedades de Rumbo/ });
   await expect(ventana).toBeVisible();
   // Con una sola versión no hay título por versión, ni restos como «null».
-  await expect(ventana).toContainText('respeta los horarios de apertura');
+  await expect(ventana).toContainText('se buscan en todos los idiomas');
   await expect(ventana).not.toContainText('null');
-  await expect(ventana).not.toContainText('para comer o para cenar');
+  await expect(ventana).not.toContainText('respeta los horarios de apertura');
   await ventana.getByRole('button', { name: 'Entendido' }).click();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Rumbo' })).toBeVisible();
@@ -1125,7 +1130,7 @@ test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) 
   // Desde Ajustes se pueden volver a ver.
   await page.getByRole('button', { name: 'Ajustes' }).click();
   await page.getByRole('button', { name: 'Ver novedades' }).click();
-  await expect(ventana).toContainText('para comer o para cenar');
+  await expect(ventana).toContainText('respeta los horarios de apertura');
 });
 
 test('a quien estrena la app no se le enseñan novedades', async ({ page }) => {

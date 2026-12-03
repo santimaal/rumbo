@@ -2,6 +2,12 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 32,
+    cosas: [
+      '📷 Arreglado: muchos sitios conocidos (el Puente de Carlos, el Klementinum…) salían sin foto si su nombre estaba en el idioma del país. Ahora se buscan en todos los idiomas, y los que tenías sin foto se vuelven a buscar solos.',
+    ],
+  },
+  {
     version: 31,
     cosas: [
       '📷 Más lugares con foto: bares, restaurantes y tiendas que no salen en Wikipedia cogen la foto que tengan enlazada en OpenStreetMap. También se buscan para los que ya tenías guardados sin foto.',
