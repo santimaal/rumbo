@@ -202,8 +202,9 @@ async function miniaturasCommons(archivos) {
 }
 
 /**
- * Fotos que OpenStreetMap enlaza para sitios sin ficha en Wikidata con foto (bares, restaurantes, tiendas…): la de algo
- * a menos de 80 m con un nombre parecido que tenga una foto de Commons o una ficha de Wikidata con foto.
+ * Fotos a través de OpenStreetMap: lo que hay a menos de 80 m con un nombre parecido suele enlazar su ficha de Wikidata
+ * (monumentos, museos…) y a veces una foto de Commons (bares, restaurantes, tiendas…). Primero la foto de la ficha.
+ * Va por tandas, sin la búsqueda por nombre de Wikidata, que corta enseguida si se le piden muchas.
  * Devuelve las encontradas por id; si un servidor falla, lanza el error.
  */
 export async function fotosOsm(lugares) {
@@ -229,7 +230,8 @@ export async function fotosOsm(lugares) {
     }
     const archivos = await miniaturasCommons([...new Set([...elegidos.values()].map((o) => o.archivo).filter(Boolean))]);
     for (const [id, o] of elegidos) {
-      const hallada = archivos.get(o.archivo) ?? deFicha.get(o.wikidata);
+      // Primero la foto de su ficha de Wikidata; si no tiene, la que enlaza OpenStreetMap.
+      const hallada = deFicha.get(o.wikidata) ?? archivos.get(o.archivo);
       if (hallada) halladas.set(id, hallada);
     }
   }

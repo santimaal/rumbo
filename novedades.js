@@ -2,6 +2,12 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 34,
+    cosas: [
+      '📷 Las fotos salen mucho más rápido y sin fallar: se buscan todas de golpe a través del mapa y se van enseñando según llegan. Antes, si Wikidata se saturaba, no salía ninguna.',
+    ],
+  },
+  {
     version: 33,
     cosas: [
       '📷 Aún más fotos: un nombre con otra terminación ya no se descarta (por ejemplo «Zámek Průhonice» y «Průhonický zámek»). Los lugares sin foto se vuelven a buscar solos.',

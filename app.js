@@ -2191,9 +2191,9 @@ async function situarPendientes(v) {
   }
 }
 
-// Lugares sin foto que ya se han vuelto a buscar en este móvil con la búsqueda de la v33 (Wikidata en todos los idiomas, tolerando terminaciones, y
-// después OpenStreetMap). Los de antes solo se miraron comparando los nombres en español e inglés.
-const CLAVE_FOTOS_MIRADAS = 'rumbo-fotos-3';
+// Lugares sin foto que ya se han vuelto a buscar en este móvil con la búsqueda de la v34 (por el mapa y, si no, por nombre en Wikidata en todos los idiomas,
+// tolerando terminaciones). Antes una sola respuesta de «demasiadas peticiones» de Wikidata dejaba sin buscar todo.
+const CLAVE_FOTOS_MIRADAS = 'rumbo-fotos-4';
 const fotosMiradas = () => {
   try { return new Set(JSON.parse(localStorage.getItem(CLAVE_FOTOS_MIRADAS)) ?? []); } catch { return new Set(); }
 };
@@ -2211,22 +2211,35 @@ async function completarFotos(v) {
       alguna = true;
     }
   };
+  const miradas = fotosMiradas();
+  const mirar = (id) => miradas.add(id);
   try {
-    const miradas = fotosMiradas();
     const pendientes = v.lugares.filter((x) => x.foto === undefined || (x.foto === '' && !miradas.has(x.id)));
-    // Primero la foto de Wikidata; si no hay, la que enlace OpenStreetMap (bares, restaurantes y tiendas casi nunca están en Wikidata).
-    const sinFoto = [];
-    for (const l of pendientes) {
-      const hallada = await buscarFoto(l);
-      poner(l.id, hallada);
-      if (!hallada.foto) sinFoto.push(l);
-    }
-    if (sinFoto.length) for (const [id, hallada] of await fotosOsm(sinFoto)) poner(id, hallada);
     if (pendientes.length) {
-      for (const l of pendientes) miradas.add(l.id);
-      try { localStorage.setItem(CLAVE_FOTOS_MIRADAS, JSON.stringify([...miradas].slice(-2000))); } catch { /* sin espacio: se mirará otra vez */ }
+      // De golpe, por el mapa: la ficha de Wikidata que enlaza cada sitio (su foto primero) o la foto de Commons que enlaza él.
+      const porMapa = await fotosOsm(pendientes).catch(() => null);
+      for (const [id, hallada] of porMapa ?? []) {
+        poner(id, hallada);
+        mirar(id);
+      }
+      // Se enseñan ya, sin esperar a la búsqueda por nombre, que va despacio.
+      if (alguna) {
+        guardar();
+        alguna = false;
+      }
+      // Los demás, por nombre en Wikidata, uno a uno. Si Wikidata corta por pedirle demasiado, se sigue otro día.
+      for (const l of pendientes.filter((x) => !porMapa?.has(x.id))) {
+        const hallada = await buscarFoto(l);
+        poner(l.id, hallada);
+        if (hallada.foto || porMapa) mirar(l.id);
+        if (hallada.foto) {
+          guardar();
+          alguna = false;
+        }
+      }
     }
-  } catch { /* sin conexión: se reintenta al volver a abrir el viaje */ }
+  } catch { /* sin conexión o Wikidata ocupado: lo que falta se busca al volver a abrir el viaje */ }
+  try { localStorage.setItem(CLAVE_FOTOS_MIRADAS, JSON.stringify([...miradas].slice(-2000))); } catch { /* sin espacio: se mirará otra vez */ }
   completando = false;
   if (alguna) guardar();
 }

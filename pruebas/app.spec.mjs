@@ -278,7 +278,7 @@ test('avisa si llegas a un sitio antes de que abra, cuando cierra o justo antes 
   await expect(dia1.locator('.parada', { hasText: 'Panteón' }).locator('.horario')).toHaveText('Ese día abre 09:00–19:00');
 });
 
-test('los lugares sin foto la buscan en Wikidata en todos los idiomas y si no, en OpenStreetMap', async ({ page }) => {
+test('los lugares sin foto la buscan por el mapa y si no, por nombre en Wikidata en todos los idiomas', async ({ page }) => {
   await sinRed(page, { horarios: [
     { type: 'node', lat: 41.8996, lon: 12.4718, tags: { name: 'Bar del Fico', amenity: 'bar', image: 'https://commons.wikimedia.org/wiki/File:Bar_del_Fico_(Roma).jpg' } },
     { type: 'node', lat: 41.8961, lon: 12.4721, tags: { name: 'Da Enzo', amenity: 'restaurant', wikidata: 'Q123' } },
@@ -298,6 +298,8 @@ test('los lugares sin foto la buscan en Wikidata en todos los idiomas y si no, e
     if (q.get('titles')?.includes('Q123')) return json({ query: { pages: [{ title: 'Q123', pageimage: 'Da_Enzo.jpg', thumbnail: { source: miniatura('Da_Enzo.jpg') } }] } });
     // El puente está en Wikidata, pero se llama «Karlův most» solo en checo: hay que mirar todos los idiomas.
     if (q.get('gsrsearch')?.startsWith('Karlův most')) return json({ query: { pages: [{ title: 'Q194144', pageimage: 'Karluv_most.jpg', thumbnail: { source: miniatura('Karluv_most.jpg') } }] } });
+    // Wikidata corta la búsqueda por pedirle demasiado: lo encontrado se queda y lo que falta se busca otro día.
+    if (q.get('gsrsearch')?.startsWith('Hlava Franze Kafky')) return route.fulfill({ status: 429, body: 'You are making too many requests to the API.' });
     if (q.get('ids') === 'Q194144') return json({ entities: { Q194144: { labels: { es: { value: 'Puente de Carlos' }, en: { value: 'Charles Bridge' }, cs: { value: 'Karlův most' } } } } });
     return json({ entities: {}, query: { pages: [] } });
   });
@@ -305,6 +307,7 @@ test('los lugares sin foto la buscan en Wikidata en todos los idiomas y si no, e
   await sembrar(page, [viaje({ lugares: [
     lugar('a', 'Bar del Fico', 41.8996, 12.4718, 1), lugar('b', 'Da Enzo', 41.8961, 12.4721, 1, { foto: undefined }),
     lugar('c', 'Caffè Tazza', 41.9009, 12.4833, 1), lugar('d', 'Karlův most', 41.902, 12.47, 1),
+    lugar('e', 'Hlava Franze Kafky', 41.903, 12.471, 1),
   ] })]);
   await page.goto('/');
   await page.getByText('Roma', { exact: true }).click();
@@ -314,6 +317,9 @@ test('los lugares sin foto la buscan en Wikidata en todos los idiomas y si no, e
   await expect(page.getByRole('img', { name: 'Ver Caffè Tazza en el mapa' })).toHaveCount(0);
   const [v] = await guardados(page);
   expect(v.lugares.find((l) => l.id === 'a').autoria).toBe('https://commons.wikimedia.org/wiki/File:Bar_del_Fico_(Roma).jpg');
+  // Lo que no se pudo buscar no cuenta como mirado: se vuelve a intentar al abrir el viaje.
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rumbo-fotos-4') ?? '[]')), { timeout: 15000 }).toEqual(expect.arrayContaining(['a', 'b', 'c', 'd']));
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rumbo-fotos-4')))).not.toContain('e');
 });
 
 test('descarga el mapa, las rutas y las fotos para usar el viaje sin conexión', async ({ page }) => {
@@ -1115,14 +1121,14 @@ test('los lugares que el asistente no pudo situar los sitúa la app al abrir el 
 test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje()], { novedadesVistas: false });
-  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '32'); sessionStorage.setItem('vista', '1'); } });
+  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '33'); sessionStorage.setItem('vista', '1'); } });
   await page.goto('/');
   const ventana = page.getByRole('dialog', { name: /Novedades de Rumbo/ });
   await expect(ventana).toBeVisible();
   // Con una sola versión no hay título por versión, ni restos como «null».
-  await expect(ventana).toContainText('con otra terminación ya no se descarta');
+  await expect(ventana).toContainText('se buscan todas de golpe a través del mapa');
   await expect(ventana).not.toContainText('null');
-  await expect(ventana).not.toContainText('se buscan en todos los idiomas');
+  await expect(ventana).not.toContainText('con otra terminación ya no se descarta');
   await ventana.getByRole('button', { name: 'Entendido' }).click();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Rumbo' })).toBeVisible();
@@ -1130,7 +1136,7 @@ test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) 
   // Desde Ajustes se pueden volver a ver.
   await page.getByRole('button', { name: 'Ajustes' }).click();
   await page.getByRole('button', { name: 'Ver novedades' }).click();
-  await expect(ventana).toContainText('se buscan en todos los idiomas');
+  await expect(ventana).toContainText('con otra terminación ya no se descarta');
 });
 
 test('a quien estrena la app no se le enseñan novedades', async ({ page }) => {
