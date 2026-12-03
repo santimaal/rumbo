@@ -2,6 +2,12 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 31,
+    cosas: [
+      '📷 Más lugares con foto: bares, restaurantes y tiendas que no salen en Wikipedia cogen la foto que tengan enlazada en OpenStreetMap. También se buscan para los que ya tenías guardados sin foto.',
+    ],
+  },
+  {
     version: 30,
     cosas: [
       '🕐 Organizar respeta los horarios de apertura: si llegas antes de que abra espera, y no te deja un museo para cuando ya cierra. Los miradores van antes de la puesta de sol y la comida a mediodía.',

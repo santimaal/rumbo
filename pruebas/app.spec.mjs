@@ -278,6 +278,39 @@ test('avisa si llegas a un sitio antes de que abra, cuando cierra o justo antes 
   await expect(dia1.locator('.parada', { hasText: 'Panteón' }).locator('.horario')).toHaveText('Ese día abre 09:00–19:00');
 });
 
+test('los bares sin ficha en Wikidata cogen la foto que enlaza OpenStreetMap', async ({ page }) => {
+  await sinRed(page, { horarios: [
+    { type: 'node', lat: 41.8996, lon: 12.4718, tags: { name: 'Bar del Fico', amenity: 'bar', image: 'https://commons.wikimedia.org/wiki/File:Bar_del_Fico_(Roma).jpg' } },
+    { type: 'node', lat: 41.8961, lon: 12.4721, tags: { name: 'Da Enzo', amenity: 'restaurant', wikidata: 'Q123' } },
+    // Una foto de otra web no se usa: no se puede pedir reducida.
+    { type: 'node', lat: 41.9009, lon: 12.4833, tags: { name: 'Caffè Tazza', amenity: 'cafe', image: 'https://example.com/enorme.jpg' } },
+  ] });
+  const miniatura = (nombre) => `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/${nombre}/330px-${nombre}`;
+  // Si la imagen no carga, la miniatura se quita: se sirve una de 1 px.
+  await page.route('https://upload.wikimedia.org/**', (route) => route.fulfill({ contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64') }));
+  await page.route('https://commons.wikimedia.org/**', (route) => route.fulfill({ json: { query: {
+    normalized: [{ from: 'File:Bar del Fico (Roma).jpg', to: 'File:Bar del Fico (Roma).jpg' }],
+    pages: [{ title: 'File:Bar del Fico (Roma).jpg', imageinfo: [{ mime: 'image/jpeg', thumburl: miniatura('Bar_del_Fico_(Roma).jpg') }] }],
+  } } }));
+  await page.route('https://www.wikidata.org/**', (route) => {
+    const titulos = new URL(route.request().url()).searchParams.get('titles') ?? '';
+    return route.fulfill({ json: { entities: {}, query: { pages: titulos.includes('Q123')
+      ? [{ title: 'Q123', pageimage: 'Da_Enzo.jpg', thumbnail: { source: miniatura('Da_Enzo.jpg') } }] : [] } } });
+  });
+  // El bar se buscó antes solo en Wikidata (foto vacía); el restaurante es nuevo (sin buscar).
+  await sembrar(page, [viaje({ lugares: [
+    lugar('a', 'Bar del Fico', 41.8996, 12.4718, 1), lugar('b', 'Da Enzo', 41.8961, 12.4721, 1, { foto: undefined }),
+    lugar('c', 'Caffè Tazza', 41.9009, 12.4833, 1),
+  ] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Ver Bar del Fico en el mapa' })).toHaveAttribute('src', miniatura('Bar_del_Fico_(Roma).jpg').replace('330px', '250px'));
+  await expect(page.getByRole('img', { name: 'Ver Da Enzo en el mapa' })).toHaveAttribute('src', miniatura('Da_Enzo.jpg').replace('330px', '250px'));
+  await expect(page.getByRole('img', { name: 'Ver Caffè Tazza en el mapa' })).toHaveCount(0);
+  const [v] = await guardados(page);
+  expect(v.lugares.find((l) => l.id === 'a').autoria).toBe('https://commons.wikimedia.org/wiki/File:Bar_del_Fico_(Roma).jpg');
+});
+
 test('descarga el mapa, las rutas y las fotos para usar el viaje sin conexión', async ({ page }) => {
   await sinRed(page);
   const OFM = 'https://tiles.openfreemap.org';

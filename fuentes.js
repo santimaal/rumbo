@@ -1,4 +1,4 @@
-import { distanciaKm, enZona, estimarLlegada, parecido, decodificarPolilinea, categoriaOsm } from './logica.js';
+import { distanciaKm, enZona, estimarLlegada, parecido, decodificarPolilinea, categoriaOsm, fotoOsm } from './logica.js';
 
 export const IDIOMA = (navigator.language || 'es').split('-')[0];
 
@@ -173,6 +173,65 @@ export async function buscarFoto(lugar) {
     .map((p) => ({ p, nota: Math.max(0, ...Object.values(nombres[p.title]?.labels ?? {}).map((n) => parecido(lugar.nombre, n.value))) }))
     .sort((a, b) => b.nota - a.nota);
   return mejor.nota >= 0.5 ? foto(mejor.p) : { foto: '', autoria: '' };
+}
+
+const COMMONS = 'https://commons.wikimedia.org/w/api.php';
+const autoriaDe = (archivo) => `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(archivo.replace(/ /g, '_'))}`;
+
+/** Miniaturas de 330 px de archivos de Commons, por nombre de archivo (sin «File:»). */
+async function miniaturasCommons(archivos) {
+  const fotos = new Map();
+  for (let i = 0; i < archivos.length; i += 50) {
+    const tanda = archivos.slice(i, i + 50);
+    const { query = {} } = (await pedir(COMMONS, {
+      origin: '*', format: 'json', formatversion: 2, action: 'query', titles: tanda.map((a) => `File:${a}`).join('|'),
+      prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: 330,
+    }, 400)) ?? {};
+    // Commons normaliza los nombres (mayúscula inicial, «File:»…): se vuelve al que se pidió.
+    const original = new Map(tanda.map((a) => [`File:${a}`, a]));
+    for (const n of query.normalized ?? []) original.set(n.to, original.get(n.from));
+    for (const p of query.pages ?? []) {
+      const info = p.imageinfo?.[0];
+      if (!info?.thumburl || !/^image\//.test(info.mime ?? '')) continue;
+      fotos.set(original.get(p.title), { foto: info.thumburl, autoria: autoriaDe(p.title.replace(/^File:/, '')) });
+    }
+  }
+  return fotos;
+}
+
+/**
+ * Fotos que OpenStreetMap enlaza para sitios sin ficha en Wikidata con foto (bares, restaurantes, tiendas…): la de algo
+ * a menos de 80 m con un nombre parecido que tenga una foto de Commons o una ficha de Wikidata con foto.
+ * Devuelve las encontradas por id; si un servidor falla, lanza el error.
+ */
+export async function fotosOsm(lugares) {
+  const halladas = new Map();
+  for (let i = 0; i < lugares.length; i += 20) {
+    const tanda = lugares.slice(i, i + 20);
+    const consulta = `[out:json][timeout:20];(${tanda.map((l) => `nwr(around:80,${l.lat},${l.lon})["name"][~"^(image|wikimedia_commons|wikidata)$"~"."];`).join('')});out tags center;`;
+    const { elements = [] } = (await overpass(consulta)) ?? {};
+    const elegidos = new Map();
+    for (const l of tanda) {
+      const [mejor] = elements
+        .map((e) => ({ origen: fotoOsm(e.tags), nota: Math.max(0, ...nombresOsm(e.tags ?? {}).map((n) => parecido(l.nombre, n))), e }))
+        .filter(({ origen, nota, e }) => (origen.archivo || origen.wikidata) && nota >= 0.5
+          && distanciaKm(l, { lat: e.lat ?? e.center?.lat, lon: e.lon ?? e.center?.lon }) < 0.08)
+        .sort((a, b) => b.nota - a.nota);
+      if (mejor) elegidos.set(l.id, mejor.origen);
+    }
+    const fichas = [...new Set([...elegidos.values()].map((o) => o.wikidata).filter(Boolean))];
+    const deFicha = new Map();
+    for (let j = 0; j < fichas.length; j += 50) {
+      const { query } = await wikidata({ action: 'query', titles: fichas.slice(j, j + 50).join('|'), prop: 'pageimages', ...CON_FOTO });
+      for (const p of query?.pages ?? []) if (p.thumbnail && p.pageimage) deFicha.set(p.title, foto(p));
+    }
+    const archivos = await miniaturasCommons([...new Set([...elegidos.values()].map((o) => o.archivo).filter(Boolean))]);
+    for (const [id, o] of elegidos) {
+      const hallada = archivos.get(o.archivo) ?? deFicha.get(o.wikidata);
+      if (hallada) halladas.set(id, hallada);
+    }
+  }
+  return halladas;
 }
 
 const aeropuerto = (a) => ({ iata: a.iata_code, nombre: a.name, ciudad: a.municipality, lat: a.latitude, lon: a.longitude });

@@ -813,6 +813,29 @@ function enlacesTramo(app, puntos, modo) {
 /** Miniatura de Wikimedia del ancho pedido (de los tamaños que ya tiene hechos: 120, 250, 330, 500…). */
 export const fotoDe = (url, ancho) => url.replace(/\/(\d+)px-([^/]+)$/, `/${ancho}px-$2`);
 
+/**
+ * De dónde sacar la foto de un sitio de OpenStreetMap: un archivo de Wikimedia Commons (de `wikimedia_commons` o de
+ * `image` si apunta a Commons) o su ficha de Wikidata. Las fotos de otras webs no valen: no se pueden pedir reducidas.
+ */
+export function fotoOsm(tags = {}) {
+  const limpio = (n) => {
+    try { return decodeURIComponent(n).replace(/_/g, ' ').trim(); } catch { return n.replace(/_/g, ' ').trim(); }
+  };
+  const deUrl = (v = '') => {
+    const t = v.trim();
+    let m = /^(?:File|Image|Archivo):(.+\.\w{3,4})$/i.exec(t);
+    if (m) return limpio(m[1]);
+    m = /^https?:\/\/commons\.(?:m\.)?wikimedia\.org\/wiki\/(?:File|Image|Archivo):([^?#]+)/i.exec(t);
+    if (m) return limpio(m[1]);
+    // upload.wikimedia.org/wikipedia/commons/a/ab/X.jpg y su miniatura …/thumb/a/ab/X.jpg/330px-X.jpg
+    m = /^https?:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/(?:thumb\/)?[0-9a-f]\/[0-9a-f]{2}\/([^/?#]+)/i.exec(t);
+    return m ? limpio(m[1]) : '';
+  };
+  const archivo = deUrl(tags.wikimedia_commons) || deUrl(tags.image);
+  const wikidata = /^Q\d+$/.test(tags.wikidata ?? '') ? tags.wikidata : '';
+  return { archivo, wikidata };
+}
+
 export const enlaceSeguro = (url) => (/^https?:\/\/\S+$/i.test(url ?? '') ? url : '');
 
 const texto = (v, max = 200) => (typeof v === 'string' ? v.slice(0, max) : '');

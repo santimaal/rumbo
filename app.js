@@ -6,7 +6,7 @@ import {
   atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, enlaceTrayecto, traslados, puntosCercanos, lejania, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede,
 } from './logica.js';
 import {
-  IDIOMA, paradasCerca, buscarCiudades, buscarLugar, buscarFoto, buscarIdeas, buscarVuelo, calcularLlegada, recomendar, estiloMapa, rutaReal, rutaPublica, guardarSinConexion, CACHE_MAPAS, avisos, buscarHorarios, prevision, buscarComida, nube, escucharViaje, avisarCambio, estarEn, husoDe, cambiosDelEuro,
+  IDIOMA, paradasCerca, buscarCiudades, buscarLugar, buscarFoto, fotosOsm, buscarIdeas, buscarVuelo, calcularLlegada, recomendar, estiloMapa, rutaReal, rutaPublica, guardarSinConexion, CACHE_MAPAS, avisos, buscarHorarios, prevision, buscarComida, nube, escucharViaje, avisarCambio, estarEn, husoDe, cambiosDelEuro,
 } from './fuentes.js';
 import { NOVEDADES } from './novedades.js';
 
@@ -2191,18 +2191,34 @@ async function situarPendientes(v) {
   }
 }
 
+// Lugares sin foto que ya se han buscado también en OpenStreetMap en este móvil (los de antes de la v31 solo se miraron en Wikidata).
+const CLAVE_FOTOS_OSM = 'rumbo-fotos-osm';
+const fotosOsmMiradas = () => {
+  try { return new Set(JSON.parse(localStorage.getItem(CLAVE_FOTOS_OSM)) ?? []); } catch { return new Set(); }
+};
+
 let completando = false;
 async function completarFotos(v) {
   if (completando) return;
   completando = true;
   let alguna = false;
+  // Organizar sustituye los objetos mientras se busca: se guarda en el vigente.
+  const poner = (id, hallada) => {
+    const vigente = v.lugares.find((x) => x.id === id);
+    if (vigente) Object.assign(vigente, hallada);
+    alguna = true;
+  };
   try {
-    for (const l of v.lugares.filter((x) => x.foto === undefined)) {
-      const hallada = await buscarFoto(l);
-      // Organizar sustituye los objetos mientras se busca: se guarda en el vigente.
-      const vigente = v.lugares.find((x) => x.id === l.id);
-      if (vigente) Object.assign(vigente, hallada);
-      alguna = true;
+    const nuevos = v.lugares.filter((x) => x.foto === undefined);
+    for (const l of nuevos) poner(l.id, await buscarFoto(l));
+    const recienBuscados = new Set(nuevos.map((l) => l.id));
+    // Bares, restaurantes y tiendas casi nunca tienen ficha en Wikidata, pero en el mapa a veces enlazan una foto.
+    const miradas = fotosOsmMiradas();
+    const sinFoto = v.lugares.filter((x) => x.foto === '' && (recienBuscados.has(x.id) || !miradas.has(x.id)));
+    if (sinFoto.length) {
+      for (const [id, hallada] of await fotosOsm(sinFoto)) poner(id, hallada);
+      for (const l of sinFoto) miradas.add(l.id);
+      try { localStorage.setItem(CLAVE_FOTOS_OSM, JSON.stringify([...miradas].slice(-2000))); } catch { /* sin espacio: se mirará otra vez */ }
     }
   } catch { /* sin conexión: se reintenta al volver a abrir el viaje */ }
   completando = false;

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados, aperturaDe, rutaConHoras, mismoContenido } from './logica.js';
+import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados, aperturaDe, rutaConHoras, mismoContenido, fotoOsm } from './logica.js';
 import { describirCambio } from './cambios.js';
 // Como al empezar un viaje: se reparten también todos los que no tienen día.
 const organizarTodo = (v, o = {}) => organizar(v, { ...o, todos: true });
@@ -763,3 +763,13 @@ console.log('mismo contenido: correcto');
   assert.equal(dia[0].id, 'bocata');
 }
 console.log('turnos al añadir: correcto');
+
+// Fotos que enlaza OpenStreetMap: solo de Wikimedia Commons (se piden reducidas) o la de su ficha de Wikidata.
+assert.deepEqual(fotoOsm({ wikimedia_commons: 'File:Bar_Pepe.jpg' }), { archivo: 'Bar Pepe.jpg', wikidata: '' });
+assert.deepEqual(fotoOsm({ wikimedia_commons: 'Category:Bars in Rome', wikidata: 'Q42' }), { archivo: '', wikidata: 'Q42' });
+assert.equal(fotoOsm({ image: 'https://commons.wikimedia.org/wiki/File:Caf%C3%A9_Central.JPG' }).archivo, 'Café Central.JPG');
+assert.equal(fotoOsm({ image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/X_y.jpg/330px-X_y.jpg' }).archivo, 'X y.jpg');
+assert.equal(fotoOsm({ image: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Bar%20Z.png' }).archivo, 'Bar Z.png');
+assert.deepEqual(fotoOsm({ image: 'https://example.com/foto.jpg', wikidata: 'nada' }), { archivo: '', wikidata: '' });
+assert.deepEqual(fotoOsm(), { archivo: '', wikidata: '' });
+console.log('fotos de OpenStreetMap: correcto');
