@@ -2,6 +2,13 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 38,
+    cosas: [
+      '📍 Durante el viaje, al abrirlo cada día solo ves el día de hoy, para que no estorben los demás. Con el 👁 de cada día los vuelves a ver, y no se esconden otra vez hasta el día siguiente.',
+      '🗺️ En Google Maps, tocar un lugar abre ese local y no una lista: se busca con su calle (útil en cadenas con varios locales).',
+    ],
+  },
+  {
     version: 37,
     cosas: [
       '🕘 Más horarios: los sitios que se quedaron sin horario se vuelven a buscar al abrir la app, y se reconoce el nombre corto del mapa («Sasy» para «SASY pizzeria napoletana»). Si un sitio sigue sin horario es que OpenStreetMap no lo tiene: puedes ponerlo tú en Editar lugar.',

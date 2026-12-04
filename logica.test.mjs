@@ -138,6 +138,11 @@ assert.deepEqual(enlacesMixta.map((e) => [e.modo, new URL(e.href).searchParams.g
 const enlacesWaze = enlacesRuta('waze', [p('h', 0, 0), p('a', 0, 0.5), p('b', 0, 0.51), p('c', 0, 1)]);
 assert.deepEqual(enlacesWaze.map((e) => new URL(e.href).host), ['waze.com', 'www.google.com', 'waze.com']);
 assert.match(enlaceLugar('waze', p('', 41.9, 12.5), 'Roma'), /^https:\/\/waze\.com\/ul\?ll=41\.9%2C12\.5/);
+// En Google se busca por la calle si se sabe (en las cadenas, con solo la ciudad sale la lista de todos los locales).
+const consulta = (l) => new URL(enlaceLugar('google', l, 'Praga, Chequia')).searchParams.get('query');
+assert.equal(consulta({ nombre: 'Candy Miners', direccion: 'Na Můstku, Praha, Česko' }), 'Candy Miners, Na Můstku, Praha, Česko');
+assert.equal(consulta({ nombre: 'Josefov', direccion: 'Prague, Czechia' }), 'Josefov, Praga, Chequia');
+assert.equal(consulta({ nombre: 'Sin dirección' }), 'Sin dirección, Praga, Chequia');
 
 assert.equal(fotoDe('https://upload.wikimedia.org/wikipedia/commons/thumb/d/de/Colosseo.jpg/500px-Colosseo.jpg', 250),
   'https://upload.wikimedia.org/wikipedia/commons/thumb/d/de/Colosseo.jpg/250px-Colosseo.jpg');

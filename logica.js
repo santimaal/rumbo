@@ -773,7 +773,9 @@ export async function desempaquetar(texto) {
 
 const par = (p) => `${p.lat},${p.lon}`;
 export function enlaceLugar(app, l, destino) {
-  if (app === 'google') return `https://www.google.com/maps/search/?${new URLSearchParams({ api: 1, query: `${l.nombre}, ${destino}` })}`;
+  // Con la calle, Google abre ese local; con solo la ciudad, en las cadenas sale una lista de todos.
+  const donde = (l.direccion ?? '').split(',').length >= 3 ? l.direccion : destino;
+  if (app === 'google') return `https://www.google.com/maps/search/?${new URLSearchParams({ api: 1, query: `${l.nombre}, ${donde}` })}`;
   if (app === 'waze') return `https://waze.com/ul?${new URLSearchParams({ ll: par(l), q: l.nombre })}`;
   return `https://maps.apple.com/?${new URLSearchParams({ q: `${l.nombre}, ${destino.split(',')[0]}`, sll: par(l) })}`;
 }

@@ -228,6 +228,29 @@ test('durante el viaje se abre en el día de hoy con la siguiente parada', async
   await expect(page.getByRole('heading', { name: 'Rumbo' })).toBeVisible();
 });
 
+test('durante el viaje solo se ve el día de hoy; el ojo enseña los demás hasta el día siguiente', async ({ page }) => {
+  await sinRed(page);
+  const ayer = new Date(Date.now() - 864e5).toLocaleDateString('sv');
+  await page.clock.setFixedTime(new Date(`${hoy}T11:00:00`));
+  // Empezó ayer: hoy es el día 2 de 3.
+  await sembrar(page, [viaje({ fecha: ayer, dias: 3, lugares: [
+    lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('b', 'Panteón', 41.8986, 12.4769, 2), lugar('c', 'Trevi', 41.9009, 12.4833, 3),
+    lugar('d', 'Villa Borghese', 41.9142, 12.4923, 0)] })]);
+  await page.goto('/');
+  await expect(page.locator('.dia:not(.oculto)')).toHaveCount(1);
+  await expect(page.locator('.dia:not(.oculto)')).toHaveAttribute('data-dia', '2');
+  await expect(page.getByText('👁 Viendo solo el día 2')).toBeVisible();
+  // Con el ojo se enseña otro día, y al volver a entrar ese mismo día no se esconde otra vez.
+  await page.getByRole('button', { name: 'Mostrar el día 3' }).click();
+  await expect(page.locator('.dia[data-dia="3"]')).not.toHaveClass(/oculto/);
+  await page.reload();
+  await expect(page.locator('.dia[data-dia="3"]')).not.toHaveClass(/oculto/);
+  // Al día siguiente vuelve a centrarse en su día.
+  await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('rumbo-hoy-')).forEach((k) => localStorage.setItem(k, '2000-01-01')));
+  await page.reload();
+  await expect(page.locator('.dia:not(.oculto)')).toHaveCount(1);
+});
+
 test('los trayectos largos pueden ir en transporte público', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje({ lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('b', 'Villa Adriana', 41.9420, 12.7740, 1)] })]);

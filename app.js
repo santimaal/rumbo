@@ -628,7 +628,22 @@ async function completarPaises() {
   if (alguno) guardar();
 }
 
+// Durante el viaje, la primera vez que se abre cada día solo se ve ese día; con el ojo se enseñan los demás y ya no se vuelven
+// a esconder hasta el día siguiente. Es de este móvil, como el resto de días ocultos.
+const CLAVE_ENFOQUE = 'rumbo-hoy-';
+function enfocarHoy(v) {
+  const dia = diaDeHoy(v);
+  if (!dia) return;
+  const clave = `${CLAVE_ENFOQUE}${v.id}`;
+  const hoy = ahoraEn(v).fecha;
+  if (localStorage.getItem(clave) === hoy) return;
+  localStorage.setItem(clave, hoy);
+  v.ocultos = Array.from({ length: v.dias + 1 }, (_, d) => d).filter((d) => d !== dia);
+  persistir();
+}
+
 function pintarViaje(v) {
+  enfocarHoy(v);
   const dias = Array.from({ length: v.dias }, (_, i) => i + 1);
   const deDia = (d) => v.lugares.filter((l) => l.dia === d);
   const sueltos = deDia(0);
