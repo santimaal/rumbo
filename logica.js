@@ -1319,7 +1319,10 @@ export function validarViajes(datos) {
 /** El viaje guardado que corresponde a uno recibido por enlace: el original o una copia anterior del mismo. */
 export const mismoViaje = (viajes, recibido) => viajes.find((v) => v.id === recibido.origen || (v.origen && v.origen === recibido.origen));
 
-/** Pone en `mio` los datos de un viaje recibido, sin perder su identificador, sus fotos ni los días que tenía ocultos. */
+/**
+ * Pone en `mio` los datos de un viaje recibido, sin perder su identificador, sus fotos, los días que tenía ocultos ni su
+ * enlace con la nube (lo recibido nunca lo trae: sin él, el viaje dejaría de estar compartido sin avisar).
+ */
 export function actualizarViaje(mio, recibido) {
   // Los lugares no viajan con su identificador: se reconocen por nombre y sitio.
   const mismo = (a, b) => a.id === b.id || (a.nombre === b.nombre && distanciaKm(a, b) < 0.05);
@@ -1328,7 +1331,7 @@ export function actualizarViaje(mio, recibido) {
     if (previo?.foto !== undefined) Object.assign(l, { foto: previo.foto, autoria: previo.autoria });
   }
   Object.assign(mio, {
-    ...recibido, id: mio.id, origen: mio.origen, ocultos: mio.ocultos.filter((d) => d <= recibido.dias), historial: mio.historial ?? [],
+    ...recibido, id: mio.id, origen: mio.origen, nube: mio.nube, ocultos: mio.ocultos.filter((d) => d <= recibido.dias), historial: mio.historial ?? [],
   });
 }
 

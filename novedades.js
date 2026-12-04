@@ -2,6 +2,12 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 35,
+    cosas: [
+      '🔗 Arreglado: después de «Deshacer» en la campanita, un viaje compartido dejaba de estar compartido sin avisar, y al tocar un aviso se te ofrecía añadirlo otra vez y se duplicaba. Si ya te pasó, quédate con el que lleva la marca de compartido y borra la otra copia.',
+    ],
+  },
+  {
     version: 34,
     cosas: [
       '📷 Las fotos salen mucho más rápido y sin fallar: se buscan todas de golpe a través del mapa y se van enseñando según llegan. Antes, si Wikidata se saturaba, no salía ninguna.',

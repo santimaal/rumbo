@@ -599,6 +599,10 @@ assert.deepEqual(videosDe({}), { videos: [], enlace: '' });
   const mio = { ...conHistorial };
   actualizarViaje(mio, { ...validarViajes({ viajes: [base] })[0] });
   assert.equal(mio.historial.length, 1);
+  // Deshacer o recibir datos de otro nunca le quita al viaje su enlace con la nube (si no, se duplicaba al tocar un aviso).
+  const compartido = { ...conHistorial, nube: { id: 'abcdefgh12345678', version: 3, pendiente: false, base: null } };
+  actualizarViaje(compartido, validarViajes({ viajes: [base] })[0]);
+  assert.equal(compartido.nube?.id, 'abcdefgh12345678');
 }
 console.log('vídeos y cambios: correcto');
 

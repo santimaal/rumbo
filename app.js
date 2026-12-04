@@ -3254,6 +3254,12 @@ async function recibirCompartido(codigo, { cambios = false } = {}) {
   }
   const [v] = validarViajes({ viajes: [{ lugares: [], ...actual.datos, id: '', nube: { id: codigo, version: actual.version } }] });
   if (!confirm(`¿Añadir «${v.nombre}» (${v.destino})? Es un viaje compartido: lo que cambie cualquiera se verá en los dos móviles.`)) return;
+  // Mientras se leía o se preguntaba, otra llamada (otro aviso, otro enlace) puede haberlo añadido ya.
+  const yaEsta = viajes.find((x) => x.nube?.id === codigo);
+  if (yaEsta) {
+    ir(yaEsta.id);
+    return;
+  }
   v.nube.base = copiaNube(v);
   viajes.unshift(v);
   guardar();
