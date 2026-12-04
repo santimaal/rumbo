@@ -716,6 +716,39 @@ test.describe('instalada en el móvil', () => {
     await expect(page.getByRole('heading', { name: 'Rumbo' })).toBeVisible();
     await expect(page.locator('#vista')).toHaveAttribute('style', /transform: none|^$|transform: ;/);
   });
+
+  // Los iPhone nuevos también van atrás solos con ese gesto: sumado al de Rumbo, se acababa en la portada.
+  for (const [cuando, espera] of [['después', 600], ['antes', 0]]) {
+    test(`si el sistema también va atrás (${cuando} que Rumbo), solo se retrocede una vez`, async ({ page }) => {
+      await sinRed(page);
+      await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+      await sembrar(page, [viaje()]);
+      await page.goto('/');
+      await page.getByText('Roma', { exact: true }).click();
+      await page.getByRole('button', { name: /Notas y consejos/ }).click();
+      await deslizar(page, 5, 300);
+      await page.waitForTimeout(espera);
+      await page.evaluate(() => history.back());
+      await page.waitForTimeout(500);
+      await expect(page.getByRole('heading', { name: 'Roma', exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Compartir viaje' }).tap();
+      await expect(page.locator('#dlg-compartir')).toBeVisible();
+      await page.waitForTimeout(300);
+      await expect(page.getByRole('heading', { name: 'Roma', exact: true })).toBeVisible();
+      // Desde entonces manda el gesto del sistema: el de Rumbo ya no mueve la pantalla (si no, queda un hueco entre las dos).
+      expect(await page.evaluate(() => localStorage.getItem('rumbo-gesto-nativo'))).toBe('1');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: /Notas y consejos/ }).click();
+      await deslizar(page, 5, 300);
+      await page.waitForTimeout(300);
+      await expect(page.getByRole('heading', { name: 'Notas y consejos' })).toBeVisible();
+      await page.evaluate(() => history.back());
+      await expect(page.getByRole('heading', { name: 'Roma', exact: true })).toBeVisible();
+      // Y el botón ‹ sigue llevando a la portada.
+      await page.getByRole('button', { name: '‹ Viajes' }).click();
+      await expect(page.getByRole('heading', { name: 'Rumbo' })).toBeVisible();
+    });
+  }
 });
 
 test('volver a compartir un viaje actualiza la copia de la otra persona', async ({ page, browser }) => {
@@ -1061,7 +1094,7 @@ test('cambios a la vez en dos móviles se juntan y se avisa de quién cambió qu
     const d = falsa.viajes.get('prueba0001').datos;
     return `${d.consejos.length} consejo, ${d.lugares.map((l) => l.nombre).join('+')}`;
   }, { timeout: 15000 }).toBe('1 consejo, Coliseo');
-  await expect(a.locator('#aviso')).toContainText('Marta ha añadido el consejo «Supplì en Trastevere» en «Roma».');
+  await expect(a.locator('#aviso')).toContainText('Marta ha añadido a 🍽️ Comida el consejo «Supplì en Trastevere» en «Roma».');
   await expect(a.locator('#aviso').getByRole('button', { name: 'Ver' })).toBeVisible();
   // Mientras Marta está en Notas y consejos del mismo viaje, Santi la ve dentro.
   await expect(a.locator('#presentes')).toHaveText(' · 👀 Marta también está aquí');
@@ -1550,7 +1583,7 @@ test('los cambios de los demás se guardan 30 días y cada uno lleva a lo cambia
     lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('b', 'Panteón', 41.8986, 12.4769, 2, { nota: 'Entrada gratis' })],
     historial: [{ fecha: hace(5), quien: 'Marta', cambios: [
       { texto: 'ha cambiado la nota de «Panteón»', lugar: 'b', dia: 2, antes: 'sin nota', ahora: 'Entrada gratis' },
-      { texto: 'ha añadido el consejo «Agua»', pantalla: 'consejos' },
+      { texto: 'ha añadido a 📝 Otros el consejo «Agua»', pantalla: 'consejos' },
     ] }],
   })]);
   await page.goto('/');

@@ -1221,7 +1221,8 @@ export function detallarCambios(antes, ahora) {
     const [ca, cb] = [porId(antes[k]), porId(ahora[k])];
     for (const c of cb.values()) {
       const x = ca.get(c.id);
-      if (!x) poner({ texto: `ha añadido el ${uno} ${entreComillas(c[campo])}`, pantalla: 'consejos' });
+      const apartado = k === 'consejos' ? TIPOS_CONSEJO.find((t) => t.id === c.tipo) : null;
+      if (!x) poner({ texto: `ha añadido ${apartado ? `a ${apartado.icono} ${apartado.nombre} ` : ''}el ${uno} ${entreComillas(c[campo])}`, pantalla: 'consejos' });
       else if (x[campo] !== c[campo]) poner({ texto: `ha cambiado un ${uno}`, pantalla: 'consejos', antes: x[campo], ahora: c[campo] });
       else if (k === 'tareas' && x.hecha !== c.hecha) poner({ texto: `${c.hecha ? 'ha tachado' : 'ha vuelto a dejar pendiente'} ${entreComillas(c.texto)}`, pantalla: 'consejos' });
       else if (k === 'probar' && x.probado !== c.probado) poner({ texto: `${c.probado ? 'ha probado' : 'ha desmarcado'} ${entreComillas(c.nombre)}`, pantalla: 'consejos' });

@@ -2,6 +2,13 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 36,
+    cosas: [
+      '👈 Ir atrás deslizando ya no te lleva a la portada sin querer ni deja un hueco en medio: si tu iPhone ya trae su propio gesto, Rumbo usa el suyo.',
+      '🔔 En la campanita y en los avisos se ve a qué apartado se ha añadido un consejo: «ha añadido a 🍽️ Comida el consejo…».',
+    ],
+  },
+  {
     version: 35,
     cosas: [
       '🔗 Arreglado: después de «Deshacer» en la campanita, un viaje compartido dejaba de estar compartido sin avisar, y al tocar un aviso se te ofrecía añadirlo otra vez y se duplicaba. Si ya te pasó, quédate con el que lleva la marca de compartido y borra la otra copia.',

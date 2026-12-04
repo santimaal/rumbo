@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados, aperturaDe, rutaConHoras, mismoContenido, fotoOsm, parecidoFlexible } from './logica.js';
-import { describirCambio } from './cambios.js';
+import { TIPOS_CONSEJO, extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados, aperturaDe, rutaConHoras, mismoContenido, fotoOsm, parecidoFlexible } from './logica.js';
+import { describirCambio, APARTADOS } from './cambios.js';
 // Como al empezar un viaje: se reparten también todos los que no tienen día.
 const organizarTodo = (v, o = {}) => organizar(v, { ...o, todos: true });
 
@@ -438,7 +438,12 @@ assert.equal(hora(24 * 60 + 5), '00:05');
   assert.equal(d({ tareas: [{ ...base.tareas[0], hecha: true }] }), 'Marta ha tachado «Reservar el barco»');
   assert.equal(d({ probar: [{ ...base.probar[0], probado: true }] }), 'Marta ha probado «Trdelník»');
   assert.equal(d({ probar: [...base.probar, { id: 'q', nombre: 'Svíčková' }] }), 'Marta ha añadido «Svíčková» para probar');
-  assert.equal(d({ consejos: [{ id: 'k', texto: 'Llevar coronas en efectivo' }] }), 'Marta ha añadido un consejo: «Llevar coronas en efectivo»');
+  // El aviso dice a qué apartado de consejos va lo añadido, si es uno solo.
+  assert.equal(d({ consejos: [{ id: 'k', tipo: 'dinero', texto: 'Llevar coronas en efectivo' }] }), 'Marta ha añadido a 💶 Dinero y propinas el consejo «Llevar coronas en efectivo»');
+  assert.equal(d({ consejos: [{ id: 'k', texto: 'Sin tipo' }] }), 'Marta ha añadido a 📝 Otros el consejo «Sin tipo»');
+  assert.equal(d({ consejos: [{ id: 'k', tipo: 'comida', texto: 'Supplì' }, { id: 'j', tipo: 'comida', texto: 'Carbonara' }] }), 'Marta ha añadido a 🍽️ Comida 2 consejos: «Supplì» y «Carbonara»');
+  assert.equal(d({ consejos: [{ id: 'k', tipo: 'comida', texto: 'Supplì' }, { id: 'j', tipo: 'transporte', texto: 'Metro A' }] }), 'Marta ha añadido 2 consejos: «Supplì» y «Metro A»');
+  assert.deepEqual(APARTADOS, Object.fromEntries(TIPOS_CONSEJO.map((t) => [t.id, `${t.icono} ${t.nombre}`])));
   assert.equal(d({ nombre: 'Novios', nota: 'x', fecha: '2026-12-11' }), 'Marta ha cambiado el nombre del viaje de «Praga» a «Novios», ha cambiado el primer día al 11 de diciembre y una cosa más');
   // Lo que no cambia nada visible no avisa; sin la versión anterior, un aviso genérico.
   assert.equal(d({}), null);

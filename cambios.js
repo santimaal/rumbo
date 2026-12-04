@@ -20,6 +20,10 @@ const CATEGORIAS = {
   cerveceria: 'Cervecerías', nocturno: 'Ocio nocturno', mercado: 'Mercados', mirador: 'Miradores', naturaleza: 'Parques y playas', compras: 'Tiendas',
   otro: 'Otros',
 };
+// Los mismos apartados que TIPOS_CONSEJO de logica.js (una prueba avisa si se separan).
+export const APARTADOS = {
+  comida: '🍽️ Comida', evitar: '⚠️ Dónde no comprar', transporte: '🚇 Transporte', dinero: '💶 Dinero y propinas', seguridad: '🛡️ Seguridad', otro: '📝 Otros',
+};
 // Vacío y ausente cuentan igual: un viaje recién validado trae los campos sin datos que antes no estaban.
 const valor = (x) => (x == null || x === '' || (Array.isArray(x) && !x.length) || (typeof x === 'object' && !Array.isArray(x) && !Object.keys(x).length) ? null : x);
 const igual = (a, b) => JSON.stringify(valor(a)) === JSON.stringify(valor(b));
@@ -114,7 +118,12 @@ export function describirCambio(antes, ahora) {
   for (const d of dias) partes.push(ahora.notasDia?.[d] ? `ha cambiado la nota del día ${d}: ${entre(ahora.notasDia[d])}` : `ha borrado la nota del día ${d}`);
 
   const c = comparar('consejos');
-  if (c.nuevos.length) partes.push(c.nuevos.length === 1 ? `ha añadido un consejo: ${entre(c.nuevos[0].texto)}` : `ha añadido ${c.nuevos.length} consejos: ${nombres(c.nuevos, 'texto')}`);
+  if (c.nuevos.length) {
+    // Si todos van al mismo apartado, se dice cuál: «ha añadido a 🍽️ Comida el consejo «…»».
+    const [apartado, ...otros] = new Set(c.nuevos.map((x) => APARTADOS[x.tipo] ?? APARTADOS.otro));
+    const a = otros.length ? '' : `a ${apartado} `;
+    partes.push(c.nuevos.length === 1 ? `ha añadido ${a}el consejo ${entre(c.nuevos[0].texto)}` : `ha añadido ${a}${c.nuevos.length} consejos: ${nombres(c.nuevos, 'texto')}`);
+  }
   if (c.quitados.length) partes.push(c.quitados.length === 1 ? `ha quitado el consejo ${entre(c.quitados[0].texto)}` : `ha quitado ${c.quitados.length} consejos`);
   const editados = c.siguen.filter(([a, b]) => a.texto !== b.texto);
   if (editados.length) partes.push(`ha cambiado un consejo: ${entre(editados[0][1].texto)}`);

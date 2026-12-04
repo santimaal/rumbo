@@ -463,11 +463,25 @@ function ir(id, a = null) {
 }
 
 function volver() {
+  gesto = null;
   if (history.state?.nivel) history.back();
   else ir(null);
 }
 
+// Nivel al que lleva el último deslizamiento de Rumbo, mientras dura. Las versiones nuevas del iPhone también van
+// atrás solas al deslizar desde el borde: sumado al de Rumbo, se retrocedía dos veces (a veces al tocar otra cosa).
+let gesto = null;
+const CLAVE_GESTO_NATIVO = 'rumbo-gesto-nativo';
+
 addEventListener('popstate', (e) => {
+  const llega = e.state?.nivel ?? 0;
+  if (gesto && Date.now() < gesto.hasta && llega < gesto.objetivo) {
+    // Un segundo paso atrás que nadie ha pedido: se deshace y, en adelante, solo vale el gesto del sistema.
+    localStorage.setItem(CLAVE_GESTO_NATIVO, '1');
+    gesto = null;
+    history.forward();
+    return;
+  }
   abierto = e.state?.abierto ?? null;
   pantalla = e.state?.pantalla ?? null;
   pintar();
@@ -484,15 +498,21 @@ function gestoAtras() {
     toque = null;
     vista.style.transition = 'transform .2s ease-out';
     vista.style.transform = atras ? `translateX(${innerWidth}px)` : '';
+    const objetivo = (history.state?.nivel ?? 0) - 1;
     setTimeout(() => {
       vista.style.transition = '';
       vista.style.transform = '';
       document.body.classList.remove('deslizando');
-      if (atras) volver();
+      if (!atras) return;
+      // Si el sistema ya fue atrás por su cuenta, no se repite y, en adelante, solo vale el suyo (dos animaciones a la vez dejan un hueco).
+      if ((history.state?.nivel ?? 0) > objetivo) volver();
+      else localStorage.setItem(CLAVE_GESTO_NATIVO, '1');
+      gesto = { objetivo, hasta: Date.now() + 3000 };
     }, 200);
   };
   addEventListener('touchstart', (e) => {
     const [t] = e.touches;
+    if (localStorage.getItem(CLAVE_GESTO_NATIVO)) return;
     if (e.touches.length > 1 || t.clientX > 30 || !abierto || document.querySelector('dialog[open]') || e.target.closest('#mapa')) return;
     toque = { x: t.clientX, y: t.clientY, t: Date.now(), activo: false };
   }, { passive: true });
