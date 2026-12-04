@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { NOVEDADES } from '../novedades.js';
 import { createServer } from 'node:http';
 import { mkdtemp, readdir, readFile, writeFile, cp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -1152,24 +1153,27 @@ test('los lugares que el asistente no pudo situar los sitúa la app al abrir el 
 });
 
 test('tras actualizar se enseñan las novedades una sola vez', async ({ page }) => {
+  // Con la versión anterior ya vista, solo sale lo de la última (sin depender de qué número sea).
+  const [ultima, anterior] = NOVEDADES;
+  const trozo = (n) => n.cosas[0].slice(2, 40);
   await sinRed(page);
   await sembrar(page, [viaje()], { novedadesVistas: false });
-  await page.addInitScript(() => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', '33'); sessionStorage.setItem('vista', '1'); } });
+  await page.addInitScript((vista) => { if (!sessionStorage.getItem('vista')) { localStorage.setItem('rumbo-novedades', String(vista)); sessionStorage.setItem('vista', '1'); } }, anterior.version);
   await page.goto('/');
   const ventana = page.getByRole('dialog', { name: /Novedades de Rumbo/ });
   await expect(ventana).toBeVisible();
   // Con una sola versión no hay título por versión, ni restos como «null».
-  await expect(ventana).toContainText('se buscan todas de golpe a través del mapa');
+  await expect(ventana).toContainText(trozo(ultima));
   await expect(ventana).not.toContainText('null');
-  await expect(ventana).not.toContainText('con otra terminación ya no se descarta');
+  await expect(ventana).not.toContainText(trozo(anterior));
   await ventana.getByRole('button', { name: 'Entendido' }).click();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Rumbo' })).toBeVisible();
   await expect(ventana).toBeHidden();
-  // Desde Ajustes se pueden volver a ver.
+  // Desde Ajustes se pueden volver a ver, también las de antes.
   await page.getByRole('button', { name: 'Ajustes' }).click();
   await page.getByRole('button', { name: 'Ver novedades' }).click();
-  await expect(ventana).toContainText('con otra terminación ya no se descarta');
+  await expect(ventana).toContainText(trozo(anterior));
 });
 
 test('a quien estrena la app no se le enseñan novedades', async ({ page }) => {

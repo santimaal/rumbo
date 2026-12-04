@@ -2,7 +2,10 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'pruebas',
+  // En GitHub además se guarda el informe con la grabación de lo que falle, para verlo descargándolo.
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
+    trace: process.env.CI ? 'retain-on-failure' : 'off',
     baseURL: 'http://localhost:8766',
     serviceWorkers: 'block',
     locale: 'es-ES',
