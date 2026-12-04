@@ -1,4 +1,4 @@
-import { distanciaKm, enZona, estimarLlegada, parecido, decodificarPolilinea, categoriaOsm, fotoOsm, parecidoFlexible } from './logica.js';
+import { distanciaKm, enZona, estimarLlegada, parecido, decodificarPolilinea, categoriaOsm, fotoOsm, parecidoFlexible, coincide } from './logica.js';
 
 export const IDIOMA = (navigator.language || 'es').split('-')[0];
 
@@ -447,8 +447,10 @@ export async function buscarHorarios(lugares) {
     const consulta = `[out:json][timeout:20];(${tanda.map((l) => `nwr(around:80,${l.lat},${l.lon})["opening_hours"];`).join('')});out center;`;
     const { elements = [] } = await overpass(consulta);
     for (const l of tanda) {
+      // También vale el nombre corto del mapa dentro del nuestro («Sasy» en «SASY pizzeria napoletana»), si no es una palabra genérica de 3 letras.
+      const nota = (n) => Math.max(parecido(l.nombre, n), /[\p{L}\p{N}]{4}/u.test(n) && coincide(n, l.nombre) ? 0.5 : 0);
       const [mejor] = elements
-        .map((e) => ({ e, nota: Math.max(0, ...nombresOsm(e.tags ?? {}).map((n) => parecido(l.nombre, n))) }))
+        .map((e) => ({ e, nota: Math.max(0, ...nombresOsm(e.tags ?? {}).map(nota)) }))
         .filter(({ e, nota }) => nota >= 0.5 && distanciaKm(l, { lat: e.lat ?? e.center?.lat, lon: e.lon ?? e.center?.lon }) < 0.08)
         .sort((a, b) => b.nota - a.nota);
       horarios.set(l.id, mejor?.e.tags.opening_hours ?? '');

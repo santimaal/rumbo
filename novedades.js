@@ -2,6 +2,12 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 37,
+    cosas: [
+      '🕘 Más horarios: los sitios que se quedaron sin horario se vuelven a buscar al abrir la app, y se reconoce el nombre corto del mapa («Sasy» para «SASY pizzeria napoletana»). Si un sitio sigue sin horario es que OpenStreetMap no lo tiene: puedes ponerlo tú en Editar lugar.',
+    ],
+  },
+  {
     version: 36,
     cosas: [
       '👈 Ir atrás deslizando ya no te lleva a la portada sin querer ni deja un hueco en medio: si tu iPhone ya trae su propio gesto, Rumbo usa el suyo.',

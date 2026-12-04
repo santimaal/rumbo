@@ -916,8 +916,12 @@ const lineaTraslado = (t) => {
 };
 
 let buscandoHorarios = false;
+// Los que se quedaron sin horario se vuelven a buscar una vez cada vez que se abre la app: alguien puede
+// haberlo añadido a OpenStreetMap desde entonces.
+const horariosReintentados = new Set();
 async function completarHorarios(v) {
-  const pendientes = v.lugares.filter((l) => l.horario === undefined);
+  const pendientes = v.lugares.filter((l) => l.horario === undefined || (l.horario === '' && !horariosReintentados.has(l.id)));
+  pendientes.forEach((l) => horariosReintentados.add(l.id));
   if (buscandoHorarios || !pendientes.length) return;
   buscandoHorarios = true;
   try {

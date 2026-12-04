@@ -152,6 +152,21 @@ test('cada día muestra ruta real, tiempo y horarios', async ({ page }) => {
   await expect(dia1).toContainText('⚠ Cerrado ese día');
 });
 
+test('los sitios sin horario se vuelven a buscar y vale el nombre corto del mapa', async ({ page }) => {
+  await sinRed(page, { horarios: [
+    { type: 'node', lat: 41.8902, lon: 12.4922, tags: { name: 'Sasy', opening_hours: 'Mo-Su 12:00-23:00' } },
+    // Un «Bar» cualquiera al lado no cuenta como el Charm Bar.
+    { type: 'node', lat: 41.8986, lon: 12.4769, tags: { name: 'Bar', opening_hours: 'Mo-Su 08:00-12:00' } },
+  ] });
+  await sembrar(page, [viaje({ lugares: [
+    lugar('a', 'SASY pizzeria napoletana', 41.8902, 12.4922, 1, { horario: '' }),
+    lugar('b', 'Charm Bar Prague', 41.8986, 12.4769, 1, { horario: '' }),
+  ] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  await expect.poll(async () => (await guardados(page))[0].lugares.map((l) => l.horario)).toEqual(['Mo-Su 12:00-23:00', '']);
+});
+
 test('arrastrar una parada la mueve a otro día', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje({ lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('b', 'Panteón', 41.8986, 12.4769, 2)] })]);
