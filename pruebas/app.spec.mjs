@@ -514,6 +514,8 @@ test('tras cambiar un viaje compartido se pide avisar a los demás, y se ofrece 
   a.on('dialog', (d) => d.accept());
   b.on('dialog', (d) => d.accept());
   await a.addInitScript(() => { navigator.share = async ({ url }) => { window.compartido = url; }; });
+  // Un móvil que aún no ha decidido sobre los avisos (Chromium sin pantalla en Linux los da por bloqueados).
+  await b.addInitScript(() => Object.defineProperty(Notification, 'permission', { get: () => 'default', configurable: true }));
   await sembrar(a, [viaje()]);
   await a.goto('/');
   await a.getByText('Roma', { exact: true }).click();
