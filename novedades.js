@@ -2,6 +2,12 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 41,
+    cosas: [
+      '🕑 Las horas de comer y cenar son las del país del viaje: en España se come a las 14 y se cena a las 21; en Praga, a las 12 y a las 18:30; en Italia, a las 13 y a las 20. Organizar, las horas de cada parada y las comidas que se proponen lo tienen en cuenta.',
+    ],
+  },
+  {
     version: 40,
     cosas: [
       '🍽️ Un sitio para cenar (o comer) ya cuenta como la cena aunque la ruta llegue pronto: la app lo pone a su hora (cena hacia las 19:30) y te dice el tiempo libre de antes, en vez de proponerte buscar otro.',

@@ -239,6 +239,25 @@ export function minutosUtiles(v) {
   });
 }
 
+// Hora típica de comer y de cenar en cada país (minutos desde medianoche): en España se come a las 14 y se cena a las
+// 21; en Centroeuropa, a las 12 y a las 18:30. Sin país conocido, a las 13 y a las 19:30.
+// shortcut: una hora por país, aproximada; si hace falta afinar, que cada viaje pueda cambiarla.
+const HORAS_COMIDA = {
+  ES: [840, 1260], GR: [840, 1260], PT: [780, 1200], IT: [780, 1200], FR: [750, 1170], BE: [750, 1140], NL: [750, 1140], LU: [750, 1140],
+  GB: [750, 1140], IE: [750, 1140], DE: [720, 1110], AT: [720, 1110], CH: [720, 1110], CZ: [720, 1110], SK: [720, 1110], PL: [720, 1110],
+  HU: [720, 1110], SE: [720, 1080], NO: [720, 1080], DK: [720, 1080], FI: [720, 1080], IS: [720, 1080], US: [720, 1110], CA: [720, 1110],
+  MX: [870, 1230], AR: [810, 1290], JP: [720, 1140],
+};
+export function horasDeComer(v) {
+  const [comida, cena] = HORAS_COMIDA[v.pais || v.zona?.pais] ?? [780, 1170];
+  return { comida, cena };
+}
+/** Si a esa hora toca comer: desde una hora antes de la de comer hasta hora y media después. */
+const aMediodiaEn = (v, h) => {
+  const { comida } = horasDeComer(v);
+  return h >= comida - 60 && h <= comida + 90;
+};
+
 // Los sitios de comer y beber se reparten aparte de las visitas y van a su hora.
 const PARA_COMER = ['comida', 'cafe', 'copas', 'cerveceria', 'nocturno'];
 const esParaComer = (l) => PARA_COMER.includes(l.tipo);
@@ -352,8 +371,9 @@ export function rutaConHoras(lugares, { v, dia, inicio = null, fin = null, empie
   const n = lugares.length;
   if (!n || n > EXACTO + 1) return null;
   const ventanas = lugares.map((l) => aperturaDe(v, dia, l));
-  // `pausa`: los minutos para comer que la agenda añade tras la primera visita que acaba a partir de la 13:30, si el
-  // día no tiene sitio para comer.
+  // `pausa`: los minutos para comer que la agenda añade tras la primera visita que acaba a partir de media hora después
+  // de la hora de comer del país (13:30 sin país), si el día no tiene sitio para comer.
+  const [[, desdeComer]] = franjas(horasDeComer(v));
   const visitar = (i, llega) => {
     const l = lugares[i];
     const dura = estanciaDe(l);
@@ -363,14 +383,14 @@ export function rutaConHoras(lugares, { v, dia, inicio = null, fin = null, empie
       const empiezo = Math.max(llega, a, desde);
       if (empiezo + dura <= b && empiezo <= hasta) {
         const sale = empiezo + dura;
-        return { empiezo, espera: empiezo - llega, sale: pausa && sale >= FRANJAS[0][1] && llegaAntesDeComer(llega) ? sale + pausa : sale };
+        return { empiezo, espera: empiezo - llega, sale: pausa && sale >= desdeComer && llegaAntesDeComer(llega) ? sale + pausa : sale };
       }
     }
     return null;
   };
   // Si aún no se ha hecho la pausa: se sale de la visita anterior antes de la hora de comer.
   let salidaPrevia = null;
-  const llegaAntesDeComer = () => salidaPrevia === null || salidaPrevia < FRANJAS[0][1];
+  const llegaAntesDeComer = () => salidaPrevia === null || salidaPrevia < desdeComer;
   const M = 1 << n;
   const estados = new Array(M * n);
   const meter = (clave, nueva) => {
@@ -419,7 +439,7 @@ function ordenarDia(v, dia, lugares, puesta = null) {
   const sueltas = lugares.filter((l) => !esParaComer(l) && l.tipo !== 'mirador');
   const comidas = de('comida').filter((l) => turnoDe(l) !== 'desayuno');
   const empieza = inicioDelDia(v, dia);
-  const aComer = (h) => h >= 12 * 60 && h <= 14 * 60 + 30;
+  const aComer = (h) => aMediodiaEn(v, h);
   // Los cafés, a primera hora camino de las visitas.
   const cafes = ordenarRuta([...de('cafe'), ...de('comida').filter((l) => turnoDe(l) === 'desayuno')], inicio, centro(sueltas) ?? fin);
   const salida = cafes.at(-1) ?? inicio;
@@ -440,7 +460,7 @@ function ordenarDia(v, dia, lugares, puesta = null) {
       const medio = [...sueltas, ...(comer ? [comer] : []), ...(conPuesta ? miradores : [])];
       const reloj = relojDe(v, dia, cafes, inicio);
       const franja = (l) => (l === comer ? [12 * 60, 14 * 60 + 30] : l.tipo === 'mirador' && conPuesta ? [puesta - 90, puesta - 30] : null);
-      const orden = rutaConHoras(medio, { v, dia, inicio: salida, fin: meta, empieza: reloj.at(-1)?.sale ?? empieza, franja, pausa: comer ? 0 : FRANJAS[0][3] });
+      const orden = rutaConHoras(medio, { v, dia, inicio: salida, fin: meta, empieza: reloj.at(-1)?.sale ?? empieza, franja, pausa: comer ? 0 : franjas(horasDeComer(v))[0][3] });
       if (orden) {
         const r = [...cafes, ...orden];
         const conCenas = ordenarRuta(cenas, r.at(-1) ?? inicio, fin);
@@ -462,7 +482,8 @@ function ordenarDia(v, dia, lugares, puesta = null) {
     if (comer) {
       const horas = relojDe(v, dia, ruta, inicio);
       const horaEn = (k) => (k ? horas[k - 1].sale : empieza);
-      let hueco = horas.findIndex((h) => h.llega >= 13 * 60 || (h.llega >= 12 * 60 && h.sale > 14 * 60 + 30));
+      const { comida: aLas } = horasDeComer(v);
+      let hueco = horas.findIndex((h) => h.llega >= aLas || (h.llega >= aLas - 60 && h.sale > aLas + 90));
       if (hueco === -1) hueco = ruta.length;
       const huecos = Array.from({ length: ruta.length + 1 }, (_, k) => k).filter((k) => k >= cafes.length && aComer(horaEn(k)));
       if (!huecos.length) huecos.push(Math.max(hueco, cafes.length));
@@ -550,7 +571,7 @@ export function meterMarcados(v) {
         if (l.tipo === 'cafe' || turno === 'desayuno') return k === 0;
         if (['copas', 'cerveceria', 'nocturno'].includes(l.tipo)) return k === paradas.length;
         if (l.tipo !== 'comida') return true;
-        const aMediodia = aAlguienHora(k) >= 12 * 60 && aAlguienHora(k) <= 14 * 60 + 30;
+        const aMediodia = aMediodiaEn(v, aAlguienHora(k));
         return turno === 'comida' ? aMediodia : turno === 'cena' ? k === paradas.length : aMediodia || k === paradas.length;
       };
       for (let k = 0; k <= paradas.length; k++) {
@@ -1070,9 +1091,9 @@ export const hora = (m) => {
   return `${dosCifras(Math.floor(r / 60) % 24)}:${dosCifras(r % 60)}`;
 };
 
-const FRANJAS = [['comida', 13 * 60 + 30, 15 * 60 + 30, 60], ['cena', 20 * 60 + 30, 22 * 60, 75]];
-// Lo más pronto a lo que se va a un sitio marcado para comer o cenar.
-const HORA_DE = { comida: 13 * 60, cena: 19 * 60 + 30 };
+// Cuándo se propone comer o cenar si ninguna parada es para eso: de media hora a dos horas y media después de la hora
+// típica, y la cena desde una hora después. Lo de cada país sale de horasDeComer.
+const franjas = ({ comida, cena }) => [['comida', comida + 30, comida + 150, 60], ['cena', cena + 60, cena + 150, 75]];
 
 /**
  * Hora aproximada de llegada y salida de cada parada, y dónde encaja comer y cenar si ninguna parada es para eso.
@@ -1080,6 +1101,8 @@ const HORA_DE = { comida: 13 * 60, cena: 19 * 60 + 30 };
  * o hora y media después de aterrizar, y cada comida sugerida retrasa lo que viene detrás.
  */
 export function agenda(v, dia, paradas, trayectos) {
+  // Lo más pronto a lo que se va a un sitio marcado para comer o cenar.
+  const HORA_DE = horasDeComer(v);
   const calcular = (pausas) => {
     let reloj = inicioDelDia(v, dia);
     return paradas.map((l, i) => {
@@ -1094,11 +1117,11 @@ export function agenda(v, dia, paradas, trayectos) {
   };
   let horas = calcular(new Map());
   const comidas = [];
-  for (const [tipo, desde, hasta, dura] of FRANJAS) {
+  for (const [tipo, desde, hasta, dura] of franjas(HORA_DE)) {
     if (!paradas.length) break;
-    // Cuenta lo marcado para eso (comida o cena) y cualquier sitio de comer al que se llega a esa hora (la cena, desde las 17:30).
+    // Cuenta lo marcado para eso (comida o cena) y cualquier sitio de comer al que se llega a esa hora (la cena, desde dos horas antes).
     const yaCome = paradas.some((l, i) => turnoDeComer(l) === tipo || (l.tipo === 'comida' && !turnoDeComer(l)
-      && (tipo === 'cena' ? horas[i].llega >= 17 * 60 + 30 : horas[i].sale > desde && horas[i].llega < hasta)));
+      && (tipo === 'cena' ? horas[i].llega >= HORA_DE.cena - 120 : horas[i].sale > desde && horas[i].llega < hasta)));
     if (yaCome) continue;
     // Tras la primera parada que acaba ya dentro de la franja; si el día termina antes, al final.
     const primera = horas.findIndex((h) => h.sale >= desde);

@@ -195,7 +195,7 @@ test('la cena marcada cuenta como cena y cada día puede empezar a otra hora', a
   const dia1 = page.locator('.dia[data-dia="1"]');
   // No propone buscar dónde cenar: ya está Da Enzo, a su hora y con el tiempo libre de antes.
   await expect(dia1.locator('.aviso-comida', { hasText: 'hora de cenar' })).toHaveCount(0);
-  await expect(dia1.locator('.parada', { hasText: 'Da Enzo' })).toContainText('libres: aquí sobre las 19:30');
+  await expect(dia1.locator('.parada', { hasText: 'Da Enzo' })).toContainText('libres: aquí sobre las 20:00'); // En Italia se cena a las 20.
   // El día 2 se desayuna en el hotel y se sale a las 8:15.
   const dia2 = page.locator('.dia[data-dia="2"]');
   await dia2.getByRole('button', { name: 'Hora de salida del día 2: 9:00' }).click();

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { TIPOS_CONSEJO, inicioDelDia, extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados, aperturaDe, rutaConHoras, mismoContenido, fotoOsm, parecidoFlexible } from './logica.js';
+import { TIPOS_CONSEJO, inicioDelDia, horasDeComer, extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados, aperturaDe, rutaConHoras, mismoContenido, fotoOsm, parecidoFlexible } from './logica.js';
 import { describirCambio, APARTADOS } from './cambios.js';
 // Como al empezar un viaje: se reparten también todos los que no tienen día.
 const organizarTodo = (v, o = {}) => organizar(v, { ...o, todos: true });
@@ -223,6 +223,21 @@ const llegada = agenda({ dias: 2, ida: { llegada: '11:00' } }, 1, [{ tipo: 'monu
   assert.ok(!tarde.comidas.some((c) => c.tipo === 'cena'));
   // Por la nota («Cena…») también vale.
   assert.ok(!agenda({ dias: 1 }, 1, [{ tipo: 'comida', nota: 'Cena con trenecitos' }], [0]).comidas.some((c) => c.tipo === 'cena'));
+}
+// Las horas de comer y cenar son las del país: en España a las 14 y a las 21; en Chequia a las 12 y a las 18:30.
+{
+  assert.deepEqual(horasDeComer({ pais: 'ES' }), { comida: 840, cena: 1260 });
+  assert.deepEqual(horasDeComer({ pais: 'CZ' }), { comida: 720, cena: 1110 });
+  assert.deepEqual(horasDeComer({}), { comida: 780, cena: 1170 });
+  assert.deepEqual(horasDeComer({ zona: { pais: 'ES' } }), { comida: 840, cena: 1260 });
+  const cena = [{ tipo: 'monumento' }, { tipo: 'comida', turno: 'cena' }];
+  assert.equal(agenda({ dias: 1, pais: 'ES' }, 1, cena, [0, 0]).horas[1].llega, 21 * 60);
+  assert.equal(agenda({ dias: 1, pais: 'CZ' }, 1, cena, [0, 0]).horas[1].llega, 18 * 60 + 30);
+  // Sin sitio para comer, en España se propone a partir de las 14:30 (media hora después de su hora).
+  const largo = [{ tipo: 'museo', estancia: 360 }, { tipo: 'monumento' }];
+  assert.equal(agenda({ dias: 1, pais: 'ES' }, 1, largo, [0, 0]).comidas.find((c) => c.tipo === 'comida').hora, 15 * 60);
+  assert.equal(agenda({ dias: 1, pais: 'CZ' }, 1, largo, [0, 0]).comidas.find((c) => c.tipo === 'comida').hora, 15 * 60);
+  assert.equal(agenda({ dias: 1, pais: 'CZ' }, 1, [{ tipo: 'museo', estancia: 210 }, { tipo: 'monumento' }], [0, 0]).comidas.find((c) => c.tipo === 'comida').hora, 12 * 60 + 30);
 }
 // La hora de salida de cada día: desayunando en el hotel se sale a las 8:15 y el día cuenta desde ahí.
 {
