@@ -2,6 +2,12 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 39,
+    cosas: [
+      '✅ Organizar solo los días que quieras: en Organizar, «Solo los días que elija». Marcas los días y los demás se quedan como están, con su orden.',
+    ],
+  },
+  {
     version: 38,
     cosas: [
       '📍 Durante el viaje, al abrirlo cada día solo ves el día de hoy, para que no estorben los demás. Con el 👁 de cada día los vuelves a ver, y no se esconden otra vez hasta el día siguiente.',

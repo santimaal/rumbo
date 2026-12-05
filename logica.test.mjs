@@ -14,6 +14,15 @@ assert.deepEqual(extraerLugares('  \n#solo #hashtags\nhttps://tiktok.com/x'), []
 
 const p = (id, lat, lon) => ({ id, lat, lon });
 const viaje = (lugares, dias, extra = {}) => ({ lugares, dias, hoteles: [], ...extra });
+
+// Organizar solo algunos días: los demás no cambian ni de día ni de orden, y nada entra en ellos.
+{
+  const lugares = [['a', 0.3, 1], ['b', 0, 2], ['c', 0.2, 2], ['d', 0.1, 2], ['e', 0.5, 3]].map(([id, lon, dia]) => ({ ...p(id, 0, lon), dia }));
+  const r = organizar(viaje(lugares, 3), { dias: [1, 3] });
+  assert.deepEqual(r.filter((l) => l.dia === 2).map((l) => l.id), ['b', 'c', 'd']);
+  assert.ok(r.filter((l) => ['a', 'e'].includes(l.id)).every((l) => [1, 3].includes(l.dia)));
+  assert.equal(r.length, 5);
+}
 const r = organizarTodo(viaje([p('a', 0, 0), p('z', 0, 10), p('b', 0, 0.1), p('y', 0, 10.1)], 2));
 const dia = Object.fromEntries(r.map((l) => [l.id, l.dia]));
 assert.equal(dia.a, dia.b);

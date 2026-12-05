@@ -578,17 +578,19 @@ export function meterMarcados(v) {
  * de sol de cada día, si se sabe, para llevar los miradores al atardecer.
  * De los que no tienen día solo se reparten los marcados para organizar; los demás se quedan como alternativas.
  * Con `todos`, se reparten todos (al empezar el viaje, cuando aún no hay nada repartido).
+ * Con `dias`, solo se reparten y ordenan esos días: lo de los demás se queda tal cual, en su día y en su orden.
  */
-export function organizar(v, { puesta = () => null, todos = false } = {}) {
+export function organizar(v, { puesta = () => null, todos = false, dias = null } = {}) {
+  const fijos = dias ? v.lugares.filter((l) => l.dia && !dias.includes(l.dia)) : [];
   const alternativas = todos ? [] : v.lugares.filter((l) => !l.dia && !l.organizar);
-  const repartidos = organizarLista({ ...v, lugares: v.lugares.filter((l) => !alternativas.includes(l)) }, puesta)
+  const repartidos = organizarLista({ ...v, lugares: v.lugares.filter((l) => !alternativas.includes(l) && !fijos.includes(l)) }, puesta, dias)
     // Ya repartido, deja de estar marcado: si vuelve a «Sin día», vuelve como alternativa.
     .map(({ organizar: _, ...l }) => l);
-  return [...repartidos, ...alternativas];
+  return [...fijos, ...repartidos, ...alternativas];
 }
 
-function organizarLista(v, puesta) {
-  const dias = Array.from({ length: v.dias }, (_, i) => i + 1);
+function organizarLista(v, puesta, elegidos = null) {
+  const dias = elegidos ?? Array.from({ length: v.dias }, (_, i) => i + 1);
   const pesos = minutosUtiles(v);
   // Con hoteles en ciudades distintas, cada lugar va a los días del hotel más cercano.
   const bases = [];

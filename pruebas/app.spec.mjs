@@ -167,6 +167,24 @@ test('los sitios sin horario se vuelven a buscar y vale el nombre corto del mapa
   await expect.poll(async () => (await guardados(page))[0].lugares.map((l) => l.horario)).toEqual(['Mo-Su 12:00-23:00', '']);
 });
 
+test('organizar solo los días elegidos deja el resto tal cual', async ({ page }) => {
+  await sinRed(page);
+  await sembrar(page, [viaje({ dias: 3, lugares: [
+    lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('t', 'Trevi', 41.9009, 12.4833, 1),
+    // El día 2 va en un orden puesto a mano que Organizar cambiaría.
+    lugar('p', 'Panteón', 41.8986, 12.4769, 2), lugar('v', 'Vaticano', 41.9065, 12.4536, 2), lugar('n', 'Navona', 41.8992, 12.4731, 2),
+    lugar('b', 'Villa Borghese', 41.9142, 12.4923, 3)] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  await page.getByRole('button', { name: 'Organizar' }).click();
+  await page.getByRole('button', { name: /Solo los días que elija/ }).click();
+  await page.getByLabel(/Día 2/).uncheck();
+  await page.getByRole('button', { name: 'Organizar 2 días' }).click();
+  const dia2 = async () => (await guardados(page))[0].lugares.filter((l) => l.dia === 2).map((l) => l.nombre);
+  await expect.poll(dia2).toEqual(['Panteón', 'Vaticano', 'Navona']);
+  await expect(page.locator('#aviso')).toContainText('Días 1, 3 reorganizados.');
+});
+
 test('arrastrar una parada la mueve a otro día', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje({ lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('b', 'Panteón', 41.8986, 12.4769, 2)] })]);

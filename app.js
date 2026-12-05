@@ -2149,6 +2149,7 @@ async function organizarViaje(v) {
       valor: 'todo',
     },
     v.lugares.some((l) => l.dia) ? { texto: '📅 Cada día por separado', detalle: 'Solo ordena las paradas de cada día; ninguna cambia de día', valor: 'dias' } : null,
+    v.dias > 1 ? { texto: '✅ Solo los días que elija', detalle: 'Reparte y ordena los días que marques; los demás no se tocan', valor: 'elegir' } : null,
     // Para añadir algo sin deshacer un orden puesto a mano.
     marcados && v.lugares.some((l) => l.dia) ? {
       texto: `📍 Solo añadir ${marcados === 1 ? 'el marcado' : `los ${marcados} marcados`}`,
@@ -2156,6 +2157,11 @@ async function organizarViaje(v) {
     } : null,
   ]);
   if (!como) return;
+  if (como === 'elegir') {
+    const dias = await elegirDias(v);
+    if (dias?.length) reorganizar(v, organizar(v, { ...conPuesta(v), dias }), `${dias.length === 1 ? 'Día' : 'Días'} ${dias.join(', ')} reorganizado${dias.length === 1 ? '' : 's'}.`);
+    return;
+  }
   if (como === 'marcados') {
     const nuevos = meterMarcados(v);
     // Los que ceden su sitio a uno marcado para el mismo turno (comida, cena, desayuno).
@@ -3307,6 +3313,29 @@ async function recibirCompartido(codigo, { cambios = false } = {}) {
   apuntarme(v);
   avisar('Viaje compartido añadido.');
   setTimeout(preguntarAvisos, 800);
+}
+
+/** Hoja con una casilla por día; devuelve los días marcados o null si se cancela. */
+function elegirDias(v) {
+  return new Promise((resolver) => {
+    const dlg = $('dlg-elegir');
+    let elegidos = null;
+    const casillas = Array.from({ length: v.dias }, (_, i) => el('input', { type: 'checkbox', checked: true, value: i + 1 }));
+    const aceptar = boton('Organizar', () => { elegidos = casillas.filter((c) => c.checked).map((c) => Number(c.value)); dlg.close(); }, 'fuerte');
+    const contar = () => {
+      const n = casillas.filter((c) => c.checked).length;
+      aceptar.disabled = !n;
+      aceptar.textContent = n ? `Organizar ${plural(n, 'día', 'días')}` : 'Marca algún día';
+    };
+    casillas.forEach((c) => { c.onchange = contar; });
+    $('elegir-titulo').textContent = '¿Qué días organizo?';
+    $('elegir-opciones').replaceChildren(...casillas.map((c, i) => el('label', { className: 'ciudad casilla-dia' }, c,
+      el('span', { textContent: [`Día ${i + 1}`, fechaDelDia(v, i + 1)].filter(Boolean).join(' · ') }),
+      el('small', { textContent: plural(v.lugares.filter((l) => l.dia === i + 1).length, 'lugar', 'lugares') }))), aceptar);
+    contar();
+    dlg.onclose = () => resolver(elegidos);
+    dlg.showModal();
+  });
 }
 
 /** Lista de opciones en una hoja; devuelve el valor elegido o null si se cancela. */

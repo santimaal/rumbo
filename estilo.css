@@ -317,3 +317,7 @@ html { touch-action: pan-x pan-y; }
 .tanda-cambios > .fila h3 { margin: 0; }
 #campo-turno[hidden] { display: none; }
 .parada select.turno { height: 36px; margin-top: 4px; font-size: 15px; padding: 2px 28px 2px 8px; }
+.casilla-dia { display: flex; align-items: center; gap: 12px; font-weight: 400; cursor: pointer; }
+.casilla-dia span { flex: 1; }
+.casilla-dia input { width: 22px; height: 22px; margin: 0; accent-color: var(--marca); }
+#elegir-opciones > .fuerte { width: 100%; margin-top: 12px; }
