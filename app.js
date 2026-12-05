@@ -1323,6 +1323,7 @@ function seccionDia(v, dia, lugares) {
       el('h2', { textContent: dia ? `Día ${dia}` : 'Sin día' }),
       dia && !v.notasDia[dia] ? boton('Nota', () => editarNota(`Nota del día ${dia}`, '', ponerNota), 'texto') : null,
       dia && lugares.length ? boton('🍽️ Comer cerca', () => abrirComer(v, dia), 'texto') : null,
+      dia ? botonSalida(v, dia) : null,
       el('span', { className: 'iconos-dia' },
         diaSolo(v) === null ? botonIcono('solo', `Ver solo ${dia ? `el día ${dia}` : 'los lugares sin día'}`, () => soloDia(v, dia)) : null,
         botonIcono('ojo', `Ocultar ${dia ? `el día ${dia}` : 'los lugares sin día'}`, () => alternarDia(v, dia)))),
@@ -1581,6 +1582,38 @@ function botonCategoria(l) {
 // De 15 minutos a 6 horas, de cuarto en cuarto.
 const ESTANCIAS = Array.from({ length: 24 }, (_, i) => (i + 1) * 15);
 /** La hora de la parada; tocarla abre el selector de rueda del móvil para el tiempo que se está allí. */
+/** Antes de ir a comer o cenar a su hora, lo que sobra del día es tiempo libre (o para añadir algo más). */
+function lineaLibre(horas) {
+  if (!horas || horas.libre < 20) return null;
+  return el('small', { className: 'horario libre', textContent: `🕗 Antes tienes ${duracion(horas.libre)} libres: aquí sobre las ${hora(horas.llega)}` });
+}
+
+/** Hora a la que se sale ese día (a las 9 si no se ha elegido otra). */
+function botonSalida(v, dia) {
+  const elegida = v.salidas[dia];
+  const b = boton(`🕗 ${elegida ?? '9:00'}`, () => elegirSalida(v, dia), 'texto');
+  b.ariaLabel = `Hora de salida del día ${dia}: ${elegida ?? '9:00'}`;
+  return b;
+}
+
+function elegirSalida(v, dia) {
+  const dlg = $('dlg-elegir');
+  const campo = el('input', { type: 'time', value: v.salidas[dia] ?? '09:00', ariaLabel: `Hora de salida del día ${dia}` });
+  const poner = (h) => {
+    const { [dia]: _, ...resto } = v.salidas;
+    v.salidas = h && h !== '09:00' ? { ...resto, [dia]: h } : resto;
+    dlg.close();
+    guardar();
+  };
+  $('elegir-titulo').textContent = `¿A qué hora salís el día ${dia}?`;
+  $('elegir-opciones').replaceChildren(
+    el('p', { className: 'tenue', textContent: 'Por ejemplo, desayunando en el hotel para llegar pronto a algo. Las horas y Organizar cuentan desde aquí.' }),
+    campo,
+    el('div', { className: 'fila' }, boton('Guardar', () => poner(campo.value), 'fuerte'), v.salidas[dia] ? boton('Volver a las 9:00', () => poner(''), 'texto') : null));
+  dlg.onclose = null;
+  dlg.showModal();
+}
+
 function botonHoras(l, horas) {
   const actual = estanciaDe(l);
   return el('label', { className: `horas${horas.tarde ? ' tarde' : ''}`, title: horas.tarde ? 'Acaba después de salir hacia el aeropuerto' : 'Cambiar el tiempo que estarás aquí' },
@@ -1693,7 +1726,7 @@ function parada(v, l, i, hermanos, llegada = null, horas = null) {
     el('div', { className: 'ficha' },
       el('div', {},
         el('div', { className: 'nombre-lugar' }, l.dia ? null : casillaOrganizar(l), botonCategoria(l), enlace(l.nombre, enlaceLugar(appMapas(), l, v.destino), 'titulo')),
-        el('small', { textContent: l.direccion }), !l.dia && ['comida', 'cafe'].includes(l.tipo) ? selectorTurno(l) : null, avisoSede(v, l), lineaHorario(v, l, horas), horas ? botonHoras(l, horas) : null),
+        el('small', { textContent: l.direccion }), !l.dia && ['comida', 'cafe'].includes(l.tipo) ? selectorTurno(l) : null, avisoSede(v, l), lineaHorario(v, l, horas), lineaLibre(horas), horas ? botonHoras(l, horas) : null),
       l.foto ? miniatura(l, v.destino) : null),
     nota(l.nota, `Nota de ${l.nombre}`, ponerNota),
     el('div', { className: 'fila' },

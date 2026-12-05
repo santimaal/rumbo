@@ -185,6 +185,27 @@ test('organizar solo los días elegidos deja el resto tal cual', async ({ page }
   await expect(page.locator('#aviso')).toContainText('Días 1, 3 reorganizados.');
 });
 
+test('la cena marcada cuenta como cena y cada día puede empezar a otra hora', async ({ page }) => {
+  await sinRed(page);
+  await sembrar(page, [viaje({ fecha: '2030-05-06', lugares: [
+    lugar('a', 'Coliseo', 41.8902, 12.4922, 1, { estancia: 120 }), lugar('c', 'Da Enzo', 41.8885, 12.4775, 1, { tipo: 'comida', nota: 'Cena típica' }),
+    lugar('b', 'Panteón', 41.8986, 12.4769, 2)] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  const dia1 = page.locator('.dia[data-dia="1"]');
+  // No propone buscar dónde cenar: ya está Da Enzo, a su hora y con el tiempo libre de antes.
+  await expect(dia1.locator('.aviso-comida', { hasText: 'hora de cenar' })).toHaveCount(0);
+  await expect(dia1.locator('.parada', { hasText: 'Da Enzo' })).toContainText('libres: aquí sobre las 19:30');
+  // El día 2 se desayuna en el hotel y se sale a las 8:15.
+  const dia2 = page.locator('.dia[data-dia="2"]');
+  await dia2.getByRole('button', { name: 'Hora de salida del día 2: 9:00' }).click();
+  await page.getByLabel('Hora de salida del día 2', { exact: true }).fill('08:15');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(dia2.getByRole('button', { name: 'Hora de salida del día 2: 08:15' })).toBeVisible();
+  await expect(dia2.locator('.parada', { hasText: 'Panteón' })).toContainText('🕐 08:');
+  expect((await guardados(page))[0].salidas).toEqual({ 2: '08:15' });
+});
+
 test('arrastrar una parada la mueve a otro día', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje({ lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('b', 'Panteón', 41.8986, 12.4769, 2)] })]);

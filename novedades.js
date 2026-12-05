@@ -2,6 +2,13 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 40,
+    cosas: [
+      '🍽️ Un sitio para cenar (o comer) ya cuenta como la cena aunque la ruta llegue pronto: la app lo pone a su hora (cena hacia las 19:30) y te dice el tiempo libre de antes, en vez de proponerte buscar otro.',
+      '🕗 Cada día puede empezar a otra hora: toca la hora (🕗 9:00) en la cabecera del día, por ejemplo para desayunar en el hotel y llegar pronto a algo. Las horas y Organizar cuentan desde ahí.',
+    ],
+  },
+  {
     version: 39,
     cosas: [
       '✅ Organizar solo los días que quieras: en Organizar, «Solo los días que elija». Marcas los días y los demás se quedan como están, con su orden.',

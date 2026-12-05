@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { TIPOS_CONSEJO, extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados, aperturaDe, rutaConHoras, mismoContenido, fotoOsm, parecidoFlexible } from './logica.js';
+import { TIPOS_CONSEJO, inicioDelDia, extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados, aperturaDe, rutaConHoras, mismoContenido, fotoOsm, parecidoFlexible } from './logica.js';
 import { describirCambio, APARTADOS } from './cambios.js';
 // Como al empezar un viaje: se reparten también todos los que no tienen día.
 const organizarTodo = (v, o = {}) => organizar(v, { ...o, todos: true });
@@ -214,6 +214,28 @@ const conRestaurante = agenda({ dias: 1 }, 1, [{ tipo: 'museo', estancia: 240 },
 assert.deepEqual(conRestaurante.comidas.map((c) => c.tipo), ['cena']);
 // Al aterrizar a las 11:00 el día empieza a las 12:30, y la comida retrasa lo que viene detrás.
 const llegada = agenda({ dias: 2, ida: { llegada: '11:00' } }, 1, [{ tipo: 'monumento' }, { tipo: 'monumento' }], [0, 0]);
+// Un sitio marcado para cenar cuenta como la cena aunque se llegue pronto: se va a su hora y lo de antes es tiempo libre.
+{
+  const tarde = agenda({ dias: 1 }, 1, [{ tipo: 'monumento', estancia: 300 }, { tipo: 'comida', turno: 'cena', estancia: 60 }], [0, 15]);
+  assert.equal(tarde.horas[1].llega, 19 * 60 + 30);
+  // Las 5 h de visita, la comida de mediodía que se sugiere (1 h) y 15 min de camino: llega a las 15:15.
+  assert.equal(tarde.horas[1].libre, 19 * 60 + 30 - (9 * 60 + 300 + 60 + 15));
+  assert.ok(!tarde.comidas.some((c) => c.tipo === 'cena'));
+  // Por la nota («Cena…») también vale.
+  assert.ok(!agenda({ dias: 1 }, 1, [{ tipo: 'comida', nota: 'Cena con trenecitos' }], [0]).comidas.some((c) => c.tipo === 'cena'));
+}
+// La hora de salida de cada día: desayunando en el hotel se sale a las 8:15 y el día cuenta desde ahí.
+{
+  const conSalida = { dias: 2, salidas: { 2: '08:15' } };
+  assert.equal(inicioDelDia(conSalida, 2), 8 * 60 + 15);
+  assert.equal(inicioDelDia(conSalida, 1), 9 * 60);
+  assert.equal(agenda(conSalida, 2, [{ tipo: 'monumento' }], [20]).horas[0].llega, 8 * 60 + 35);
+  assert.deepEqual(minutosUtiles(conSalida), [660, 705]);
+  // El día de llegada, nunca antes de hora y media tras aterrizar.
+  assert.equal(inicioDelDia({ dias: 2, ida: { llegada: '11:40' }, salidas: { 1: '08:00' } }, 1), 13 * 60 + 10);
+  const [limpio] = validarViajes({ viajes: [{ dias: 2, lugares: [], salidas: { 2: '08:15', 5: '07:00', 1: 'pronto' } }] });
+  assert.deepEqual(limpio.salidas, { 2: '08:15' });
+}
 assert.deepEqual(llegada.horas.map((h) => hora(h.llega)), ['12:30', '14:30']);
 assert.ok(minutosTramo(p('', 0, 0), p('', 0, 0.01)) > 15 && minutosTramo(p('', 0, 0), p('', 0, 0.01)) < 25);
 
