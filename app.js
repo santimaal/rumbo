@@ -1324,7 +1324,6 @@ function seccionDia(v, dia, lugares) {
   const rutas = lugares.length ? enlacesRuta(appMapas(), puntos, v.movilidad) : [];
   const ponerNota = (t) => { v.notasDia = { ...v.notasDia, [dia]: t }; };
   const resumen = [
-    dia && fechaDelDia(v, dia),
     real ? textoRuta(real)
       : km ? `${km.toLocaleString('es', { maximumFractionDigits: 1 })} km en línea recta` : plural(lugares.length, 'lugar', 'lugares'),
     dia && textoTiempo(v, dia),
@@ -1333,16 +1332,18 @@ function seccionDia(v, dia, lugares) {
     plan ? `acabas sobre las ${hora(plan.horas.at(-1).sale)}` : '',
   ].filter(Boolean).join(' · ');
   const seccion = el('section', { className: 'dia', color: color(dia) },
+    // Arriba, el día y su fecha con los iconos de ver y ocultar; debajo, en píldoras, lo que se puede hacer con él.
     el('div', { className: 'cabecera' },
       el('h2', { textContent: dia ? `Día ${dia}` : 'Sin día' }),
-      dia && !v.notasDia[dia] ? boton('Nota', () => editarNota(`Nota del día ${dia}`, '', ponerNota), 'texto') : null,
-      dia && lugares.length ? boton('🍽️ Comer cerca', () => abrirComer(v, dia), 'texto') : null,
-      dia ? botonSalida(v, dia) : null,
+      dia && v.fecha ? el('span', { className: 'fecha-dia', textContent: fechaDelDia(v, dia) }) : null,
       el('span', { className: 'iconos-dia' },
         diaSolo(v) === null ? botonIcono('solo', `Ver solo ${dia ? `el día ${dia}` : 'los lugares sin día'}`, () => soloDia(v, dia)) : null,
         botonIcono('ojo', `Ocultar ${dia ? `el día ${dia}` : 'los lugares sin día'}`, () => alternarDia(v, dia)))),
-    rutas.length ? el('div', { className: 'fila rutas' },
-      ...rutas.map(({ href, modo }, i) => enlace(`${MODOS[modo]} ${rutas.length > 1 ? `Ruta ${i + 1}` : 'Ruta'}`, href, 'boton ruta'))) : null,
+    dia ? el('div', { className: 'acciones-dia' },
+      ...rutas.map(({ href, modo }, i) => enlace(`${MODOS[modo]} ${rutas.length > 1 ? `Ruta ${i + 1}` : 'Ruta'}`, href, 'boton ruta')),
+      v.notasDia[dia] ? null : boton('📝 Nota', () => editarNota(`Nota del día ${dia}`, '', ponerNota), 'pildora'),
+      lugares.length ? boton('🍽️ Comer cerca', () => abrirComer(v, dia), 'pildora') : null,
+      botonSalida(v, dia)) : null,
     el('small', { textContent: resumen }),
     dia ? null : el('p', { className: 'tenue ayuda-sin-dia', textContent: lugares.some((l) => l.organizar)
       ? `${plural(lugares.filter((l) => l.organizar).length, 'marcado se repartirá', 'marcados se repartirán')} al pulsar Organizar; el resto se queda aquí como alternativa.`
@@ -1605,7 +1606,7 @@ function lineaLibre(horas) {
 /** Hora a la que se sale ese día (a las 9 si no se ha elegido otra). */
 function botonSalida(v, dia) {
   const elegida = v.salidas[dia];
-  const b = boton(`🕗 ${elegida ?? '9:00'}`, () => elegirSalida(v, dia), 'texto');
+  const b = boton(`🕗 Salida ${elegida ?? '9:00'}`, () => elegirSalida(v, dia), 'pildora');
   b.ariaLabel = `Hora de salida del día ${dia}: ${elegida ?? '9:00'}`;
   return b;
 }

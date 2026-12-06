@@ -2,6 +2,12 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 43,
+    cosas: [
+      '✨ Cabecera de cada día más clara: el día y su fecha arriba, y debajo, en botones, la ruta, la nota, comer cerca y la hora de salida.',
+    ],
+  },
+  {
     version: 42,
     cosas: [
       '🕘 Horarios más seguros: si los servidores de OpenStreetMap no responden, la app los busca uno a uno en Nominatim, y si no hay conexión lo reintenta sola a los pocos minutos.',
