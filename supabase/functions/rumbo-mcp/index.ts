@@ -4,7 +4,7 @@
 // La lógica es la de la app en el commit indicado (jsDelivr la sirve desde GitHub); al cambiarla, se pone el nuevo commit.
 import {
   validarViajes, datosNube, organizar, adivinarCategoria, categoriaOsm, enZona, enlaceSeguro, CATEGORIAS, TIPOS_CONSEJO, TURNOS,
-} from 'https://cdn.jsdelivr.net/gh/santimaal/rumbo@dd301a8/logica.js';
+} from 'https://cdn.jsdelivr.net/gh/santimaal/rumbo@f1e2a7d/logica.js';
 
 const SUPABASE = 'https://centngtgakviminnkkva.supabase.co';
 const CLAVE = 'sb_publishable_dVqHWB9XsMJZ8AOVrFVGrw_1goCCoFT';
