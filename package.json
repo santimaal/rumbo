@@ -6,7 +6,7 @@
     "test": "node --test logica.test.mjs && playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "1.56.1",
+    "@playwright/test": "1.65.2",
     "http-server": "14.1.1"
   }
 }

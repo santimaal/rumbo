@@ -934,10 +934,13 @@ let buscandoHorarios = false;
 // Los que se quedaron sin horario se vuelven a buscar una vez cada vez que se abre la app: alguien puede
 // haberlo añadido a OpenStreetMap desde entonces.
 const horariosReintentados = new Set();
+let proximoIntentoHorarios = 0;
+let fallosHorarios = 0;
 async function completarHorarios(v) {
-  const pendientes = v.lugares.filter((l) => l.horario === undefined || (l.horario === '' && !horariosReintentados.has(l.id)));
+  if (buscandoHorarios || Date.now() < proximoIntentoHorarios) return;
+  const pendientes = v.lugares.filter((l) => (l.horario == null || l.horario === '') && !horariosReintentados.has(l.id));
+  if (!pendientes.length) return;
   pendientes.forEach((l) => horariosReintentados.add(l.id));
-  if (buscandoHorarios || !pendientes.length) return;
   buscandoHorarios = true;
   try {
     const horarios = await buscarHorarios(pendientes);
@@ -945,12 +948,23 @@ async function completarHorarios(v) {
       const vigente = v.lugares.find((x) => x.id === id);
       if (vigente) vigente.horario = horario;
     }
+    fallosHorarios = 0;
     buscandoHorarios = false;
     guardar();
   } catch {
-    // Sin conexión o servidor ocupado: se reintenta al volver a abrir la app, no en cada repintado.
-    pendientes.forEach((l) => { l.horario = null; });
+    // Sin conexión o sin servidores: se reintenta solo, cada vez más espaciado (1, 3 y 9 minutos), no en cada repintado.
     buscandoHorarios = false;
+    pendientes.forEach((l) => horariosReintentados.delete(l.id));
+    if (++fallosHorarios > 3) {
+      proximoIntentoHorarios = Infinity;
+      return;
+    }
+    const tras = 60000 * 3 ** (fallosHorarios - 1);
+    proximoIntentoHorarios = Date.now() + tras;
+    setTimeout(() => {
+      const vigente = viajes.find((x) => x.id === v.id);
+      if (vigente) completarHorarios(vigente);
+    }, tras);
   }
 }
 

@@ -439,18 +439,54 @@ async function buscarComidaSinGuardar(puntos) {
 
 const nombresOsm = (tags) => Object.entries(tags).filter(([k]) => k === 'name' || k.startsWith('name:')).map(([, v]) => v);
 
-/** Horario de OpenStreetMap de cada lugar: el de algo a menos de 80 m con un nombre parecido, o vacío. */
+// También vale el nombre corto del mapa dentro del nuestro («Sasy» en «SASY pizzeria napoletana»), si no es una palabra genérica de 3 letras.
+const notaNombre = (l, n) => Math.max(parecido(l.nombre, n), /[\p{L}\p{N}]{4}/u.test(n) && coincide(n, l.nombre) ? 0.5 : 0);
+
+/**
+ * Horario de OpenStreetMap de cada lugar: el de algo cercano con un nombre parecido, o vacío. Primero con Overpass, todos
+ * de golpe; si sus servidores no responden (pasa a menudo), se pregunta por cada uno a Nominatim.
+ */
 export async function buscarHorarios(lugares) {
+  try {
+    return await horariosOverpass(lugares);
+  } catch {
+    return horariosNominatim(lugares);
+  }
+}
+
+// Nominatim pide no pasar de una búsqueda por segundo. Si falla con un lugar, ese se queda sin buscar para otra vez.
+async function horariosNominatim(lugares) {
+  const horarios = new Map();
+  let fallos = 0;
+  for (const l of lugares) {
+    const d = 0.003;
+    try {
+      const lista = (await pedir('https://nominatim.openstreetmap.org/search', {
+        q: l.nombre, format: 'jsonv2', extratags: 1, limit: 5, viewbox: [l.lon - d, l.lat + d, l.lon + d, l.lat - d].join(','), bounded: 1,
+      }, 1100)) ?? [];
+      const [mejor] = lista
+        .filter((x) => x.extratags?.opening_hours && distanciaKm(l, { lat: Number(x.lat), lon: Number(x.lon) }) < 0.12)
+        .map((x) => ({ x, nota: notaNombre(l, x.name ?? '') }))
+        .filter(({ nota }) => nota >= 0.5)
+        .sort((a, b) => b.nota - a.nota);
+      horarios.set(l.id, mejor?.x.extratags.opening_hours ?? '');
+    } catch {
+      fallos++;
+    }
+  }
+  if (fallos && !horarios.size) throw new Error('Sin servidores de horarios');
+  return horarios;
+}
+
+async function horariosOverpass(lugares) {
   const horarios = new Map();
   for (let i = 0; i < lugares.length; i += 20) {
     const tanda = lugares.slice(i, i + 20);
     const consulta = `[out:json][timeout:20];(${tanda.map((l) => `nwr(around:80,${l.lat},${l.lon})["opening_hours"];`).join('')});out center;`;
     const { elements = [] } = await overpass(consulta);
     for (const l of tanda) {
-      // También vale el nombre corto del mapa dentro del nuestro («Sasy» en «SASY pizzeria napoletana»), si no es una palabra genérica de 3 letras.
-      const nota = (n) => Math.max(parecido(l.nombre, n), /[\p{L}\p{N}]{4}/u.test(n) && coincide(n, l.nombre) ? 0.5 : 0);
       const [mejor] = elements
-        .map((e) => ({ e, nota: Math.max(0, ...nombresOsm(e.tags ?? {}).map(nota)) }))
+        .map((e) => ({ e, nota: Math.max(0, ...nombresOsm(e.tags ?? {}).map((n) => notaNombre(l, n))) }))
         .filter(({ e, nota }) => nota >= 0.5 && distanciaKm(l, { lat: e.lat ?? e.center?.lat, lon: e.lon ?? e.center?.lon }) < 0.08)
         .sort((a, b) => b.nota - a.nota);
       horarios.set(l.id, mejor?.e.tags.opening_hours ?? '');

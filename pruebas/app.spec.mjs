@@ -206,6 +206,23 @@ test('la cena marcada cuenta como cena y cada día puede empezar a otra hora', a
   expect((await guardados(page))[0].salidas).toEqual({ 2: '08:15' });
 });
 
+test('si los servidores de horarios fallan, se buscan en Nominatim', async ({ page }) => {
+  await sinRed(page);
+  // Overpass caído en sus tres servidores; Nominatim contesta con el horario del sitio (y de otro con nombre distinto al lado).
+  await page.route(/overpass|maps\.mail\.ru/, (r) => r.fulfill({ status: 502, body: 'Bad Gateway' }));
+  await page.route('https://nominatim.openstreetmap.org/**', (r) => {
+    const q = new URL(r.request().url()).searchParams.get('q');
+    return r.fulfill({ json: q === 'Candy Miners'
+      ? [{ name: 'Otro sitio', lat: '41.8902', lon: '12.4922', extratags: { opening_hours: 'Mo-Su 00:00-01:00' } },
+        { name: 'Candy miners', lat: '41.8903', lon: '12.4921', extratags: { opening_hours: 'Mo-Su 08:00-23:00' } }]
+      : [] });
+  });
+  await sembrar(page, [viaje({ lugares: [lugar('a', 'Candy Miners', 41.8902, 12.4922, 1), lugar('b', 'Panteón', 41.8986, 12.4769, 1)] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  await expect.poll(async () => (await guardados(page))[0].lugares.map((l) => l.horario), { timeout: 15000 }).toEqual(['Mo-Su 08:00-23:00', '']);
+});
+
 test('arrastrar una parada la mueve a otro día', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje({ lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('b', 'Panteón', 41.8986, 12.4769, 2)] })]);

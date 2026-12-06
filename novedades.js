@@ -2,6 +2,12 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 42,
+    cosas: [
+      '🕘 Horarios más seguros: si los servidores de OpenStreetMap no responden, la app los busca uno a uno en Nominatim, y si no hay conexión lo reintenta sola a los pocos minutos.',
+    ],
+  },
+  {
     version: 41,
     cosas: [
       '🕑 Las horas de comer y cenar son las del país del viaje: en España se come a las 14 y se cena a las 21; en Praga, a las 12 y a las 18:30; en Italia, a las 13 y a las 20. Organizar, las horas de cada parada y las comidas que se proponen lo tienen en cuenta.',

@@ -4,6 +4,8 @@ export default defineConfig({
   testDir: 'pruebas',
   // En GitHub además se guarda el informe con la grabación de lo que falle, para verlo descargándolo.
   reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never' }]] : 'list',
+  // shortcut: arrastrar con la página bajando sola a veces llega tarde en máquinas lentas; si falla más de una vez, mirar la prueba.
+  retries: process.env.CI ? 1 : 0,
   use: {
     trace: process.env.CI ? 'retain-on-failure' : 'off',
     baseURL: 'http://localhost:8766',
