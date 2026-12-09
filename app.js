@@ -464,6 +464,16 @@ function pintar() {
 
 const nivel = (id, a) => (a ? 2 : id ? 1 : 0);
 
+// Al cambiar de pantalla, arriba del todo. Safari en el iPhone a veces no pinta lo nuevo (solo el mapa, que va en su
+// propia capa) hasta que se hace scroll: un desplazamiento de un píxel, invisible, le obliga a pintarlo todo.
+function arriba() {
+  scrollTo(0, 0);
+  requestAnimationFrame(() => {
+    scrollTo(0, 1);
+    requestAnimationFrame(() => scrollTo(0, 0));
+  });
+}
+
 /** Cambia de pantalla anotándola en el historial, para que el gesto y el botón de atrás vuelvan a la anterior. */
 function ir(id, a = null) {
   if (id !== abierto) filtro = null;
@@ -473,7 +483,7 @@ function ir(id, a = null) {
   abierto = id;
   pantalla = a;
   pintar();
-  scrollTo(0, 0);
+  arriba();
 }
 
 function volver() {
@@ -499,7 +509,7 @@ addEventListener('popstate', (e) => {
   abierto = e.state?.abierto ?? null;
   pantalla = e.state?.pantalla ?? null;
   pintar();
-  scrollTo(0, 0);
+  arriba();
 });
 
 // En Safari el borde izquierdo ya va atrás con el historial; instalada en el iPhone no hay gesto, así que se hace aquí.
@@ -691,6 +701,7 @@ function pintarViaje(v) {
     botonCambio(v),
     botonSinConexion(v),
     avisoSolo(v),
+    buscadorViaje(v),
     filtrosCategoria(v),
     divMapa,
     v.lugares.length ? null : el('p', { textContent: 'Aún no hay lugares. Mira las ideas o pega el texto de una publicación.' }),
@@ -1189,6 +1200,38 @@ function abrirCambio(moneda) {
   $('dlg-cambio').showModal();
   // Se abre escribiendo en la moneda del país, que es la de los precios que se ven allí.
   if (tasa) local.focus();
+}
+
+/**
+ * Buscador de los lugares del viaje (también los de días ocultos o en «Sin día»): según se escribe salen los que encajan
+ * con su día, y al tocar uno lleva a él. No se repinta la pantalla al escribir, para que no se cierre el teclado.
+ */
+function buscadorViaje(v) {
+  if (v.lugares.length < 4) return null;
+  const resultados = el('ul', { className: 'resultados-viaje', ariaLive: 'polite' });
+  const campo = el('input', {
+    type: 'search', className: 'buscar-viaje', placeholder: '🔎 Buscar en el viaje', ariaLabel: 'Buscar en el viaje',
+    autocomplete: 'off', enterKeyHint: 'search',
+  });
+  campo.oninput = () => {
+    const texto = simple(campo.value.trim());
+    if (!texto) {
+      resultados.replaceChildren();
+      return;
+    }
+    const encajan = v.lugares
+      .filter((l) => simple(`${l.nombre} ${l.direccion ?? ''} ${l.nota ?? ''}`).includes(texto))
+      .sort((a, b) => (a.dia || Infinity) - (b.dia || Infinity));
+    resultados.replaceChildren(...(encajan.length ? encajan.map((l) => el('li', {},
+      el('button', { type: 'button', className: 'resultado-viaje', onclick: () => irALugar(v, l) },
+        el('span', { textContent: `${categoria(l.tipo).icono} ${l.nombre}` }),
+        el('small', { textContent: `${dondeEsta(v, l)} ›` }))))
+      : [el('li', { className: 'tenue', textContent: `No hay nada con «${campo.value.trim()}» en el viaje.` })]));
+  };
+  campo.onkeydown = (e) => {
+    if (e.key === 'Enter') campo.blur();
+  };
+  return el('div', { className: 'buscador-viaje' }, campo, resultados);
 }
 
 /** Botones para ver solo una categoría; aparecen cuando el viaje tiene lugares de más de una. */

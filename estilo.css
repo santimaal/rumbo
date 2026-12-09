@@ -236,6 +236,13 @@ textarea { resize: vertical; }
 .tarjeta-ya :is(img, .sinfoto) { opacity: .55; }
 .tarjeta-ya .ya { color: var(--marca); font-weight: 700; }
 .tarjeta-ya .ver-donde { color: var(--marca); }
+.buscador-viaje { margin: 8px 0 4px; }
+.buscar-viaje { width: 100%; }
+.resultados-viaje { list-style: none; margin: 4px 0 0; padding: 0; }
+.resultados-viaje:empty { display: none; }
+.resultados-viaje li.tenue { padding: 10px 4px; }
+.resultado-viaje { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 4px; border: 0; border-bottom: 1px solid var(--raya); border-radius: 0; background: none; color: inherit; text-align: left; font-weight: 600; }
+.resultado-viaje small { white-space: nowrap; color: var(--marca); }
 .ya-en-viaje { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 4px 0; color: var(--marca); font-weight: 700; }
 .ya-en-viaje button { min-height: 36px; padding: 4px 0; }
 .ver { position: absolute; top: 0; right: 0; width: 52px; height: 52px; display: grid; place-items: center; text-decoration: none; color: #12242d; font-weight: 700; z-index: 1; }

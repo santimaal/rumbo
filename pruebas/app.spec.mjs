@@ -1710,6 +1710,33 @@ test('en Qué ver y en Añadir, lo que ya está en el viaje dice en qué día es
   await expect(page.locator('.parada[data-id="a"]')).toHaveClass(/resaltado/);
 });
 
+test('el buscador del viaje encuentra un lugar aunque su día esté oculto y lleva a él', async ({ page }) => {
+  await sinRed(page);
+  await sembrar(page, [viaje({ fecha: '2027-03-10', dias: 3, ocultos: [3], lugares: [
+    lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('b', 'Panteón', 41.8986, 12.4769, 2, { nota: 'Entrada gratis' }),
+    lugar('c', 'Fontana di Trevi', 41.9009, 12.4833, 2), lugar('m', 'Museo Nazionale Romano', 41.901, 12.498, 3),
+    lugar('s', 'Musei Capitolini', 41.893, 12.482, 0),
+  ] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  const campo = page.getByLabel('Buscar en el viaje');
+  await campo.fill('muse');
+  const resultados = page.locator('.resultado-viaje');
+  // Primero los que tienen día, en orden; los de «Sin día», al final.
+  await expect(resultados).toHaveText([/Museo Nazionale Romano.*Día 3 · /, /Musei Capitolini.*Sin día/]);
+  // También busca en las notas.
+  await campo.fill('gratis');
+  await expect(resultados).toHaveText([/Panteón.*Día 2/]);
+  await campo.fill('xyz');
+  await expect(page.locator('.resultados-viaje')).toContainText('No hay nada con «xyz» en el viaje.');
+  await campo.fill('nazionale');
+  await resultados.first().click();
+  const museo = page.locator('.parada[data-id="m"]');
+  await expect(museo).toBeInViewport();
+  await expect(museo).toHaveClass(/resaltado/);
+  await expect(page.getByLabel('Buscar en el viaje')).toHaveValue('');
+});
+
 test('los cambios de los demás se guardan 30 días y cada uno lleva a lo cambiado', async ({ page }) => {
   await sinRed(page);
   const hace = (min) => new Date(Date.now() - min * 60000).toISOString();

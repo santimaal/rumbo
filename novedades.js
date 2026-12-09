@@ -2,6 +2,13 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 45,
+    cosas: [
+      '🔎 Buscador en cada viaje: escribe y salen los lugares que encajan (por nombre, dirección o nota) con el día en que están, también los de días ocultos. Al tocar uno te lleva a él.',
+      'Arreglado: a veces, al entrar en un viaje, la pantalla salía vacía hasta hacer scroll.',
+    ],
+  },
+  {
     version: 44,
     cosas: [
       '✅ En Ideas y en Añadir, lo que ya tienes en el viaje sale marcado con el día en que está («✓ Ya en tu viaje · Día 2»). Al tocarlo te lleva directo a él en el itinerario.',
