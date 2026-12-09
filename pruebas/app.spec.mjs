@@ -1675,6 +1675,41 @@ test('en Qué ver se le puede poner un vídeo a una idea y va con ella al añadi
   expect(enzo.tipo).toBe('comida');
 });
 
+test('en Qué ver y en Añadir, lo que ya está en el viaje dice en qué día está y lleva a él', async ({ page }) => {
+  await sinRed(page);
+  await page.route('https://photon.komoot.io/**', (r) => r.fulfill({ json: { features: [{
+    type: 'Feature', geometry: { coordinates: [12.4922, 41.8902] },
+    properties: { name: 'Colosseo', city: 'Roma', country: 'Italia', osm_key: 'tourism', osm_value: 'attraction' },
+  }] } }));
+  // El día 2 está oculto: al ir al museo se enseña.
+  await sembrar(page, [viaje({ fecha: '2027-03-10', ocultos: [2], lugares: [
+    lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('m', 'Národní muzeum', 41.8986, 12.4769, 2),
+  ] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+
+  await page.getByRole('button', { name: 'Ideas' }).click();
+  await page.getByLabel('Buscar un sitio').fill('muzeum');
+  const museo = page.getByRole('button', { name: /^Národní muzeum: ya en tu viaje, Día 2/ });
+  await expect(museo).toContainText('✓ Ya en tu viaje · Día 2 · ');
+  await museo.click();
+  await expect(page.getByRole('dialog', { name: /Qué ver/ })).toBeHidden();
+  const parada = page.locator('.parada[data-id="m"]');
+  await expect(parada).toBeInViewport();
+  await expect(parada).toHaveClass(/resaltado/);
+
+  await page.getByRole('button', { name: 'Añadir' }).click();
+  await page.getByLabel('Texto de la publicación').fill('Coliseo');
+  await page.getByRole('button', { name: 'Buscar lugares' }).click();
+  const hallazgo = page.locator('.hallazgo', { hasText: 'Coliseo' });
+  await expect(hallazgo).toContainText('✓ Ya en tu viaje · Día 1');
+  // No se marca para no repetirlo.
+  await expect(page.getByRole('checkbox', { name: 'Añadir Coliseo' })).not.toBeChecked();
+  await hallazgo.getByRole('button', { name: 'Ver dónde ›' }).click();
+  await expect(page.getByRole('dialog', { name: 'Añadir lugares' })).toBeHidden();
+  await expect(page.locator('.parada[data-id="a"]')).toHaveClass(/resaltado/);
+});
+
 test('los cambios de los demás se guardan 30 días y cada uno lleva a lo cambiado', async ({ page }) => {
   await sinRed(page);
   const hace = (min) => new Date(Date.now() - min * 60000).toISOString();

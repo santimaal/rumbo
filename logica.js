@@ -893,6 +893,15 @@ export function fotoOsm(tags = {}) {
   return { archivo, wikidata };
 }
 
+/**
+ * Si un sitio encontrado (en Ideas o al añadir) es uno que ya está en el viaje: la misma foto, o cerca y con un nombre
+ * parecido (aunque cambie la terminación). Así «Museo Nacional» de las ideas reconoce el «Národní muzeum» guardado.
+ */
+export function mismoSitio(a, b) {
+  if (a.foto && b.foto && fotoDe(a.foto, 330) === fotoDe(b.foto, 330)) return true;
+  return distanciaKm(a, b) < 0.5 && parecidoFlexible(a.nombre ?? '', b.nombre ?? '') >= 0.5;
+}
+
 export const enlaceSeguro = (url) => (/^https?:\/\/\S+$/i.test(url ?? '') ? url : '');
 
 const texto = (v, max = 200) => (typeof v === 'string' ? v.slice(0, max) : '');

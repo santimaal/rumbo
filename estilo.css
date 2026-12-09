@@ -232,6 +232,12 @@ textarea { resize: vertical; }
 .idea label:has(:checked) :is(img, .sinfoto) { outline: 4px solid var(--marca); outline-offset: -4px; }
 .idea label:has(:checked)::after { content: "✓"; position: absolute; top: 10px; left: 10px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--marca); color: var(--sobre-marca); font-weight: 800; }
 .idea label:has(:focus-visible) :is(img, .sinfoto) { outline: 3px solid var(--marca); outline-offset: 2px; }
+.tarjeta-ya { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; line-height: 1.25; min-height: 0; }
+.tarjeta-ya :is(img, .sinfoto) { opacity: .55; }
+.tarjeta-ya .ya { color: var(--marca); font-weight: 700; }
+.tarjeta-ya .ver-donde { color: var(--marca); }
+.ya-en-viaje { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 4px 0; color: var(--marca); font-weight: 700; }
+.ya-en-viaje button { min-height: 36px; padding: 4px 0; }
 .ver { position: absolute; top: 0; right: 0; width: 52px; height: 52px; display: grid; place-items: center; text-decoration: none; color: #12242d; font-weight: 700; z-index: 1; }
 .ver::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #0005; z-index: -1; }
 .pie { position: sticky; z-index: 2; bottom: calc(-18px - env(safe-area-inset-bottom)); margin: 0 -18px calc(-18px - env(safe-area-inset-bottom)); padding: 12px 18px calc(18px + env(safe-area-inset-bottom)); background: var(--fondo); border-top: 1px solid var(--raya); }

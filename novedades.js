@@ -2,6 +2,13 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 44,
+    cosas: [
+      '✅ En Ideas y en Añadir, lo que ya tienes en el viaje sale marcado con el día en que está («✓ Ya en tu viaje · Día 2»). Al tocarlo te lleva directo a él en el itinerario.',
+      '🔎 En el buscador de Ideas también salen tus lugares guardados cuyo nombre encaja: para ver rápido si ya tienes algo sin buscar día por día.',
+    ],
+  },
+  {
     version: 43,
     cosas: [
       '✨ Cabecera de cada día más clara: el día y su fecha arriba, y debajo, en botones, la ruta, la nota, comer cerca y la hora de salida.',

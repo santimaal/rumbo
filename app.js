@@ -3,7 +3,7 @@ import {
   enlaceSeguro, fotoDe, diasValidos, validarViajes, TIPOS_CONSEJO, coincide, tramosRuta, claveRuta, duracion, horarioDelDia, tiempoDe, bandera,
   empaquetar, desempaquetar, mismoViaje, actualizarViaje, CATEGORIAS, adivinarCategoria, mejorHueco,
   ordenarDias, estanciaDe, minutosTramo, hora, agenda, datosNube, fusionar, resumenCambios, detallarCambios, anotarCambios, videosDe, deshacerCambio, turnoDe, meterMarcados, mismoContenido,
-  atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, enlaceTrayecto, traslados, puntosCercanos, lejania, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede,
+  mismoSitio, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, enlaceTrayecto, traslados, puntosCercanos, lejania, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede,
 } from './logica.js';
 import {
   IDIOMA, paradasCerca, buscarCiudades, buscarLugar, buscarFoto, fotosOsm, buscarIdeas, buscarVuelo, calcularLlegada, recomendar, estiloMapa, rutaReal, rutaPublica, guardarSinConexion, CACHE_MAPAS, avisos, buscarHorarios, prevision, buscarComida, nube, escucharViaje, avisarCambio, estarEn, husoDe, cambiosDelEuro,
@@ -131,6 +131,20 @@ function abrirCambios(v, solo = null) {
 const antesAhora = (c) => el('small', { className: 'antes-ahora' },
   c.antes !== undefined ? el('s', { textContent: c.antes }) : null, c.antes !== undefined && c.ahora !== undefined ? ' → ' : null,
   c.ahora !== undefined ? el('strong', { textContent: c.ahora }) : null);
+
+/** En qué día está un lugar del viaje, con su fecha si la tiene. */
+const dondeEsta = (v, l) => (l.dia ? [`Día ${l.dia}`, fechaDelDia(v, l.dia)].filter(Boolean).join(' · ') : 'Sin día');
+
+/** Cierra lo que haya abierto (Ideas, Añadir…) y lleva al lugar en el itinerario, resaltado. */
+function irALugar(v, l) {
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  irACambio(v, { lugar: l.id });
+}
+
+/** «Ya en tu viaje · Día 2» con un botón que lleva a él. */
+const yaEnViaje = (v, l) => el('p', { className: 'ya-en-viaje' },
+  el('span', { textContent: `✓ Ya en tu viaje · ${dondeEsta(v, l)}` }),
+  boton('Ver dónde ›', () => irALugar(v, l), 'texto'));
 
 /** Lleva a lo que cambió: lo enseña (aunque estuviera oculto o filtrado), lo resalta un momento y dice cómo estaba. */
 function irACambio(v, c) {
@@ -2580,17 +2594,36 @@ async function abrirIdeas(v) {
         el('span', { textContent: idea.nombre }), el('small', { textContent: idea.direccion })),
       video, ver);
   };
+  // Lo que ya está en el viaje no se puede elegir otra vez: dice en qué día está y lleva a él.
+  const tarjetaYa = (idea, l) => {
+    const foto = idea.foto || l.foto;
+    const ir = boton('', () => irALugar(v, l), 'tarjeta-ya');
+    ir.ariaLabel = `${l.nombre}: ya en tu viaje, ${dondeEsta(v, l)}. Ver dónde está`;
+    ir.append(foto ? el('img', { src: fotoDe(foto, 330), alt: '', loading: 'lazy', decoding: 'async' }) : el('span', { className: 'sinfoto', textContent: l.nombre.charAt(0) }),
+      el('span', { textContent: idea.nombre }),
+      el('small', { className: 'ya', textContent: `✓ Ya en tu viaje · ${dondeEsta(v, l)}` }),
+      el('small', { className: 'ver-donde', textContent: 'Ver dónde está ›' }));
+    return el('div', { className: 'idea ya' }, ir);
+  };
+  const yaMostrados = new Map();
   const poner = (idea, hallada) => {
-    if (repetida(idea, v.lugares) || repetida(idea, [...tarjetas.keys()])) return;
-    const nodo = tarjeta(idea);
+    const enViaje = v.lugares.find((l) => mismoSitio(idea, l));
+    if (enViaje ? yaMostrados.has(enViaje.id) : repetida(idea, [...tarjetas.keys()])) return;
+    const nodo = enViaje ? tarjetaYa(idea, enViaje) : tarjeta(idea);
     tarjetas.set(idea, nodo);
     nodo.hallada = hallada;
-    lista.append(nodo);
-    ponerPunto(idea, nodo);
+    if (enViaje) {
+      yaMostrados.set(enViaje.id, idea);
+      lista.append(nodo);
+    } else {
+      // Las ideas nuevas, delante de las que ya tienes.
+      lista.insertBefore(nodo, lista.querySelector('.idea.ya'));
+      ponerPunto(idea, nodo);
+    }
   };
   // Tocar un punto del mapa es como tocar su tarjeta: la elige o la quita, y la enseña en la lista.
   const ponerPunto = (idea, tarjetaIdea) => {
-    if (!mapaIdeas || puntos.has(idea)) return;
+    if (!mapaIdeas || puntos.has(idea) || !tarjetaIdea.querySelector('input')) return;
     const nodo = el('button', { type: 'button', className: 'punto-idea', title: idea.nombre });
     nodo.onclick = (e) => {
       e.stopPropagation();
@@ -2614,7 +2647,12 @@ async function abrirIdeas(v) {
         nodo.remove();
         tarjetas.delete(idea);
         quitarPunto(idea);
+        for (const [id, i] of yaMostrados) if (i === idea) yaMostrados.delete(id);
       } else nodo.hidden = !encaja && !elegidas.has(idea);
+    }
+    // Lo del viaje cuyo nombre encaja, aunque no salga entre las ideas: para ver rápido si ya lo tienes.
+    if (texto.length > 1) {
+      for (const l of v.lugares) if (simple(l.nombre).includes(simple(texto))) poner({ ...l }, true);
     }
     pintarPuntos();
   };
@@ -2628,7 +2666,7 @@ async function abrirIdeas(v) {
       halladas.forEach((i) => poner(i, true));
       encuadrar(halladas);
       const visibles = [...tarjetas].some(([i, n]) => !n.hidden && !elegidas.has(i));
-      estado.textContent = visibles ? '' : 'No encuentro ese sitio, o ya está en tu viaje.';
+      estado.textContent = visibles ? '' : 'No encuentro ese sitio.';
     } catch {
       if (turno === consultaBusqueda && esta === consultaIdeas) estado.textContent = 'No se pudo buscar. Revisa la conexión.';
     }
@@ -2980,8 +3018,12 @@ function mostrarHallazgo(v, nombre, hallado, fallo) {
         boton('Usar ese', () => { elegir.value = 0; elegir.onchange(); }, 'texto'));
     }
   };
+  // Si ya está en el viaje, no se marca para no repetirlo, y se dice en qué día está.
+  const enViaje = v.lugares.find((l) => opciones.some((o) => mismoSitio({ ...o, nombre }, l) || mismoSitio(o, l)));
+  if (enViaje) marca.checked = false;
   $('resultados').append(el('div', { className: 'hallazgo' }, marca,
-    el('div', {}, el('strong', { textContent: nombre }), fallo || !seguro ? el('p', { className: 'tenue', textContent: fallo || 'Dudoso: elige la opción correcta y márcala.' }) : null,
+    el('div', {}, el('strong', { textContent: nombre }), enViaje ? yaEnViaje(v, enViaje) : null,
+      !enViaje && (fallo || !seguro) ? el('p', { className: 'tenue', textContent: fallo || 'Dudoso: elige la opción correcta y márcala.' }) : null,
       fallo ? null : elegir, fallo ? null : aviso, fallo ? null : tipo)));
   if (opciones.length) {
     hallazgos.push({

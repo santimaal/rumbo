@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { TIPOS_CONSEJO, inicioDelDia, horasDeComer, extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados, aperturaDe, rutaConHoras, mismoContenido, fotoOsm, parecidoFlexible } from './logica.js';
+import { TIPOS_CONSEJO, inicioDelDia, horasDeComer, extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados, aperturaDe, rutaConHoras, mismoContenido, fotoOsm, parecidoFlexible, mismoSitio } from './logica.js';
 import { describirCambio, APARTADOS } from './cambios.js';
 // Como al empezar un viaje: se reparten también todos los que no tienen día.
 const organizarTodo = (v, o = {}) => organizar(v, { ...o, todos: true });
@@ -842,3 +842,14 @@ assert.ok(parecidoFlexible('Museo del Prado', 'Museo Reina Sofía') < 0.5);
 assert.ok(parecidoFlexible('Santa María', 'Santo Tomás') < 0.5);
 assert.equal(parecidoFlexible('Bar Pepe', 'Café Central'), 0);
 console.log('parecido para fotos: correcto');
+
+// Ya en el viaje: la misma foto (en cualquier tamaño) o cerca y con un nombre parecido.
+{
+  const foto = (px) => `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Narodni.jpg/${px}px-Narodni.jpg`;
+  const guardado = { nombre: 'Národní muzeum', lat: 50.0789, lon: 14.4309, foto: foto(250) };
+  assert.ok(mismoSitio({ nombre: 'Museo Nacional de Praga', lat: 50.0791, lon: 14.4312, foto: foto(330) }, guardado));
+  assert.ok(mismoSitio({ nombre: 'Narodni muzeum', lat: 50.079, lon: 14.431 }, guardado));
+  assert.ok(!mismoSitio({ nombre: 'Museo Nacional de Praga', lat: 50.0791, lon: 14.4312 }, guardado));
+  assert.ok(!mismoSitio({ nombre: 'Národní muzeum', lat: 50.2, lon: 14.6 }, { ...guardado, foto: '' }));
+}
+console.log('ya en el viaje: correcto');
