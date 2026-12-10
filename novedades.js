@@ -2,6 +2,12 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 47,
+    cosas: [
+      '📍 La ubicación ya no se pide a cada rato: si diste permiso una vez, al abrir la app el punto azul sale solo, y al volver a la app no te vuelve a preguntar.',
+    ],
+  },
+  {
     version: 46,
     cosas: [
       '📍 El mapa del viaje enseña dónde estás con un punto azul que se mueve contigo. Con el botón de la flecha (junto a los del mapa) se centra en ti; la primera vez pide permiso de ubicación.',

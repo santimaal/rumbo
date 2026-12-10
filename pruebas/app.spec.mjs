@@ -1798,6 +1798,31 @@ test('el punto de dónde estás se mueve contigo', async ({ page }) => {
   await expect(yo).toHaveCount(1);
 });
 
+test('si ya se dio permiso de ubicación, al abrir la app sigue la posición sin tocar nada, y no vuelve a pedirla al volver', async ({ page }) => {
+  await sinRed(page);
+  await mapaFalso(page);
+  await sembrar(page, [viaje({ lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('b', 'Panteón', 41.8986, 12.4769, 1)] })]);
+  await page.addInitScript(() => {
+    // Como iOS instalada: la consulta de permisos dice «preguntar» aunque ya se diera.
+    navigator.permissions.query = async () => ({ state: 'prompt' });
+    window.preguntas = 0;
+    navigator.geolocation.watchPosition = (bien) => { window.preguntas++; setTimeout(() => bien({ coords: { latitude: 41.8955, longitude: 12.4823 } })); return 1; };
+    navigator.geolocation.clearWatch = () => {};
+    if (!sessionStorage.getItem('ya')) { localStorage.setItem('rumbo-ubicacion', '1'); sessionStorage.setItem('ya', '1'); }
+  });
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  await expect(page.locator('#mapa .yo')).toHaveAttribute('data-pos', '12.4823,41.8955');
+  // Salir de la app y volver no la pide otra vez.
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  expect(await page.evaluate(() => window.preguntas)).toBe(1);
+});
+
 test('sin permiso de ubicación no se pregunta nada hasta tocar el botón', async ({ page }) => {
   await sinRed(page);
   await mapaFalso(page);
@@ -1814,6 +1839,8 @@ test('sin permiso de ubicación no se pregunta nada hasta tocar el botón', asyn
   await page.getByRole('button', { name: 'Dónde estoy' }).click();
   await expect(page.locator('#aviso')).toContainText('no tiene permiso para ver tu ubicación');
   expect(await page.evaluate(() => window.preguntas)).toBe(1);
+  // Denegado, no se recuerda como dado.
+  expect(await page.evaluate(() => localStorage.getItem('rumbo-ubicacion'))).toBeNull();
 });
 
 test('los cambios de los demás se guardan 30 días y cada uno lleva a lo cambiado', async ({ page }) => {

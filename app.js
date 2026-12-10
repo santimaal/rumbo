@@ -2065,7 +2065,10 @@ function puntosEncuadre(v) {
 
 // ===== Dónde estás, en el mapa del viaje
 // Con el permiso de ubicación dado, un punto azul sigue tu posición sin mover el encuadre; el botón de la ubicación
-// lo pide la primera vez y centra el mapa en ti. En segundo plano se deja de seguir, para no gastar batería.
+// lo pide la primera vez y centra el mapa en ti. Instalada en el iPhone, iOS olvida el permiso al cerrar la app y su
+// consulta de permisos dice siempre «preguntar»: por eso se recuerda aquí que ya se dio, y se sigue la posición desde
+// que se abre, una sola vez por sesión (al volver a la app no se pide de nuevo; en segundo plano iOS ya la congela).
+const CLAVE_UBICACION = 'rumbo-ubicacion';
 let posicion = null;
 let seguimiento = null;
 let quiereSeguir = false;
@@ -2090,6 +2093,7 @@ function seguirPosicion() {
   if (seguimiento !== null || !navigator.geolocation) return;
   seguimiento = navigator.geolocation.watchPosition((p) => {
     posicion = { lat: p.coords.latitude, lon: p.coords.longitude };
+    try { localStorage.setItem(CLAVE_UBICACION, '1'); } catch { /* sin almacenamiento: se pedirá con el botón */ }
     pintarPosicion();
   }, (error) => {
     navigator.geolocation.clearWatch(seguimiento);
@@ -2100,19 +2104,22 @@ function seguirPosicion() {
         ? 'Rumbo no tiene permiso para ver tu ubicación. Actívalo en los ajustes del móvil.'
         : 'No se pudo saber dónde estás. Prueba otra vez en un momento.');
     }
-    if (error.code === error.PERMISSION_DENIED) quiereSeguir = false;
+    if (error.code === error.PERMISSION_DENIED) {
+      quiereSeguir = false;
+      try { localStorage.removeItem(CLAVE_UBICACION); } catch { /* da igual */ }
+    }
   }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
 }
 
+// Si ya se dio permiso alguna vez, el punto sale solo; si no, hasta tocar el botón no se pregunta nada.
+// Al volver a la app solo se reintenta si el seguimiento se cortó (sin cobertura, por ejemplo).
 addEventListener('visibilitychange', () => {
-  if (document.hidden && seguimiento !== null) {
-    navigator.geolocation.clearWatch(seguimiento);
-    seguimiento = null;
-  } else if (!document.hidden && quiereSeguir) seguirPosicion();
+  if (!document.hidden && quiereSeguir && seguimiento === null) seguirPosicion();
 });
-
-// Si ya se dio permiso otra vez, el punto sale solo; si no, hasta tocar el botón no se pregunta nada.
-navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') seguirPosicion(); }).catch(() => {});
+let ubicacionDada = false;
+try { ubicacionDada = localStorage.getItem(CLAVE_UBICACION) === '1'; } catch { /* sin almacenamiento */ }
+if (ubicacionDada) seguirPosicion();
+else navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') seguirPosicion(); }).catch(() => {});
 
 async function pintarMapa(div, v) {
   let limites;
