@@ -351,11 +351,39 @@ export function aperturaDe(v, n, l) {
   return tramos.length ? tramos : null;
 }
 
-/** A qué hora se empieza la visita llegando a `llega`: si aún no ha abierto ese día, cuando abra. */
+/**
+ * Horas fijas de un sitio (un espectáculo, un pase, algo que se mueve) en minutos del día, de menor a mayor.
+ * «:00» es cada hora en punto y «:00, :30», cada media hora; «12:00, 18:30», a esas horas. Se pueden mezclar.
+ * null si no hay o no se entiende.
+ */
+export function pasesDe(texto) {
+  const trozos = String(texto ?? '').split(/[,;\s]+/).filter(Boolean);
+  if (!trozos.length) return null;
+  const pases = new Set();
+  for (const t of trozos) {
+    const cada = /^:([0-5]\d)$/.exec(t);
+    const fija = /^([01]?\d|2[0-3])[:.h]([0-5]\d)$/.exec(t);
+    if (cada) for (let h = 0; h < 24; h++) pases.add(h * 60 + Number(cada[1]));
+    else if (fija) pases.add(Number(fija[1]) * 60 + Number(fija[2]));
+    else return null;
+  }
+  return [...pases].sort((a, b) => a - b);
+}
+
+/** El primer pase de `l` a partir de la hora `desde` (en minutos), dentro de lo que abre ese día si se sabe. null si no tiene o ya no quedan. */
+export function siguientePase(v, n, l, desde) {
+  const pases = pasesDe(l.pases);
+  if (!pases) return null;
+  const tramos = aperturaDe(v, n, l);
+  return pases.find((p) => p >= desde - 1e-9 && (!tramos || tramos.some(([a, b]) => p >= a && p < b))) ?? null;
+}
+
+/** A qué hora se empieza la visita llegando a `llega`: si aún no ha abierto ese día, cuando abra; si tiene horas fijas, en el siguiente pase. */
 function empezarEn(v, n, l, llega) {
   const luego = (aperturaDe(v, n, l) ?? []).filter(([a, b]) => llega < a && b > a).sort((x, y) => x[0] - y[0])[0];
   const dentro = (aperturaDe(v, n, l) ?? []).some(([a, b]) => llega >= a && llega < b);
-  return !dentro && luego ? luego[0] : llega;
+  const empieza = !dentro && luego ? luego[0] : llega;
+  return siguientePase(v, n, l, empieza) ?? empieza;
 }
 
 /**
@@ -379,8 +407,11 @@ export function rutaConHoras(lugares, { v, dia, inicio = null, fin = null, empie
     const dura = estanciaDe(l);
     const tramos = ventanas[i] ?? [[-Infinity, Infinity]];
     const [desde, hasta] = franja(l) ?? [-Infinity, Infinity];
+    const conPases = pasesDe(l.pases);
     for (const [a, b] of tramos) {
-      const empiezo = Math.max(llega, a, desde);
+      const pronto = Math.max(llega, a, desde);
+      // Con horas fijas, se empieza en el siguiente pase; si ya no queda ninguno ese día, no se puede.
+      const empiezo = conPases ? conPases.find((p) => p >= pronto - 1e-9) ?? Infinity : pronto;
       if (empiezo + dura <= b && empiezo <= hasta) {
         const sale = empiezo + dura;
         return { empiezo, espera: empiezo - llega, sale: pausa && sale >= desdeComer && llegaAntesDeComer(llega) ? sale + pausa : sale };
@@ -450,7 +481,7 @@ function ordenarDia(v, dia, lugares, puesta = null) {
    * vuelta al hotel para luego cruzar hasta el restaurante. La comida va donde menos desvía, a hora de comer.
    */
   const miradores = de('mirador');
-  const conHoras = [...sueltas, ...comidas, ...miradores].some((l) => aperturaDe(v, dia, l)) || (puesta !== null && miradores.length > 0);
+  const conHoras = [...sueltas, ...comidas, ...miradores].some((l) => aperturaDe(v, dia, l) || pasesDe(l.pases)) || (puesta !== null && miradores.length > 0);
   const probar = (comer) => {
     const cenas = comidas.filter((x) => x !== comer);
     const meta = cenas.length ? ordenarRuta(cenas, centro(sueltas) ?? salida, fin)[0] : fin;
@@ -1350,6 +1381,8 @@ export function validarViajes(datos) {
           nota: texto(l.nota, NOTA),
           // Igual que la foto: sin definir es que aún no se ha buscado.
           horario: typeof l.horario === 'string' ? l.horario.slice(0, 300) : undefined,
+          // Horas fijas (un espectáculo o algo que se mueve a una hora): «:00» es cada hora en punto.
+          pases: pasesDe(l.pases) ? texto(l.pases, 100).trim() : '',
           // Los guardados antes de haber categorías la reciben por su nombre.
           estancia: Number.isInteger(l.estancia) && l.estancia >= 5 && l.estancia <= 600 ? l.estancia : 0,
           tipo: CATEGORIAS.some((c) => c.id === l.tipo) ? l.tipo : adivinarCategoria(`${texto(l.nombre)} ${texto(l.direccion, 300)}`),

@@ -2,6 +2,12 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 48,
+    cosas: [
+      '🕐 Hora fija en los lugares: para lo que pasa a una hora concreta (un espectáculo, un reloj, algo que se mueve). Pon «:00» para cada hora en punto o «12:00, 18:30», y el plan del día te hace llegar al siguiente pase y te dice cuánto esperas.',
+    ],
+  },
+  {
     version: 47,
     cosas: [
       '📍 La ubicación ya no se pide a cada rato: si diste permiso una vez, al abrir la app el punto azul sale solo, y al volver a la app no te vuelve a preguntar.',

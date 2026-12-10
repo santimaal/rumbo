@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { TIPOS_CONSEJO, inicioDelDia, horasDeComer, extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados, aperturaDe, rutaConHoras, mismoContenido, fotoOsm, parecidoFlexible, mismoSitio } from './logica.js';
+import { TIPOS_CONSEJO, inicioDelDia, horasDeComer, extraerLugares, parecido, organizar, ordenarRuta, largo, extremosDelDia, minutosUtiles, estimarLlegada, enlacesRuta, validarViajes, distanciaKm, diasValidos, coincide, tramosRuta, fotoDe, enlaceLugar, horarioDelDia, decodificarPolilinea, claveRuta, duracion, tiempoDe, bandera, empaquetar, desempaquetar, mismoViaje, actualizarViaje, adivinarCategoria, mejorHueco, ordenarDias, agenda, hora, minutosTramo, datosNube, fusionar, resumenCambios, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, categoriaOsm, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede, puntosCercanos, traslados, enlaceTrayecto, videosDe, detallarCambios, anotarCambios, deshacerCambio, rutaCorta, rutaConParada, turnoDe, meterMarcados, aperturaDe, rutaConHoras, mismoContenido, fotoOsm, parecidoFlexible, mismoSitio, pasesDe, siguientePase } from './logica.js';
 import { describirCambio, APARTADOS } from './cambios.js';
 // Como al empezar un viaje: se reparten también todos los que no tienen día.
 const organizarTodo = (v, o = {}) => organizar(v, { ...o, todos: true });
@@ -853,3 +853,33 @@ console.log('parecido para fotos: correcto');
   assert.ok(!mismoSitio({ nombre: 'Národní muzeum', lat: 50.2, lon: 14.6 }, { ...guardado, foto: '' }));
 }
 console.log('ya en el viaje: correcto');
+
+// Horas fijas: un espectáculo o algo que se mueve a una hora.
+assert.deepEqual(pasesDe('12:00, 18:30'), [720, 1110]);
+assert.equal(pasesDe(':00').length, 24);
+assert.equal(pasesDe(':00, :30').length, 48);
+assert.equal(pasesDe('a las doce'), null);
+assert.equal(pasesDe(''), null);
+assert.equal(siguientePase({ dias: 1 }, 1, { pases: ':00' }, 12 * 60 + 40), 13 * 60);
+assert.equal(siguientePase({ dias: 1 }, 1, { pases: ':00' }, 13 * 60), 13 * 60);
+assert.equal(siguientePase({ dias: 1 }, 1, { pases: '12:00' }, 12 * 60 + 5), null);
+assert.equal(siguientePase({ dias: 1 }, 1, {}, 600), null);
+{
+  // La agenda hace llegar al siguiente pase y cuenta la espera.
+  const [, kafka] = agenda({ dias: 1 }, 1, [{ tipo: 'monumento', estancia: 50 }, { tipo: 'monumento', estancia: 15, pases: ':00' }], [0, 0]).horas;
+  assert.equal(kafka.llega, 10 * 60);
+  assert.equal(kafka.espera, 10);
+  // Con horario, solo cuentan los pases mientras está abierto.
+  const v = { dias: 1, fecha: '2027-12-09' };
+  assert.equal(siguientePase(v, 1, { pases: ':00', horario: '09:00-19:00' }, 19 * 60 + 10), null);
+  assert.equal(siguientePase(v, 1, { pases: ':00', horario: '09:00-19:00' }, 7 * 60), 9 * 60);
+  // Valida y se queda solo si se entiende.
+  const base = { id: 'x', destino: 'Praga', dias: 1, lugares: [{ nombre: 'A', lat: 50, lon: 14, pases: ':00' }, { nombre: 'B', lat: 50, lon: 14, pases: 'mañana' }] };
+  const [ok] = validarViajes({ viajes: [base] });
+  assert.equal(ok.lugares[0].pases, ':00');
+  assert.equal(ok.lugares[1].pases, '');
+  // El organizador encaja la visita en un pase.
+  const orden = rutaConHoras([{ id: 'k', lat: 50, lon: 14, estancia: 15, pases: '12:00' }, { id: 'm', lat: 50.001, lon: 14, estancia: 45 }], { v: { dias: 1 }, dia: 1, empieza: 11 * 60 });
+  assert.deepEqual(orden.map((l) => l.id), ['m', 'k']);
+}
+console.log('horas fijas: correcto');

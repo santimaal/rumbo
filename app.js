@@ -4,6 +4,7 @@ import {
   empaquetar, desempaquetar, mismoViaje, actualizarViaje, CATEGORIAS, adivinarCategoria, mejorHueco,
   ordenarDias, estanciaDe, minutosTramo, hora, agenda, datosNube, fusionar, resumenCambios, detallarCambios, anotarCambios, videosDe, deshacerCambio, turnoDe, meterMarcados, mismoContenido,
   mismoSitio, atardecer, salidaAeropuerto, monedaDe, avisoHorario, teselasDe, enlaceTrayecto, traslados, puntosCercanos, lejania, ordenarSedes, otrasSedes, sedeMasCercana, cambiarSede,
+  pasesDe, siguientePase,
 } from './logica.js';
 import {
   IDIOMA, paradasCerca, buscarCiudades, buscarLugar, buscarFoto, fotosOsm, buscarIdeas, buscarVuelo, calcularLlegada, recomendar, estiloMapa, rutaReal, rutaPublica, guardarSinConexion, CACHE_MAPAS, avisos, buscarHorarios, prevision, buscarComida, nube, escucharViaje, avisarCambio, estarEn, husoDe, cambiosDelEuro,
@@ -1022,7 +1023,7 @@ function lineaHorario(v, l, plan = null) {
   if (horas?.length === 0) return el('small', { className: 'horario cerrado', textContent: '⚠ Cerrado ese día' });
   // Con la hora prevista de llegada, avisa si aún no ha abierto, ya ha cerrado o cierra enseguida.
   const aviso = plan ? avisoHorario(horas, plan.llega) : null;
-  if (plan?.espera > 0 && !aviso) {
+  if (plan?.espera > 0 && !aviso && !pasesDe(l.pases)) {
     return el('small', { className: 'horario cerrado', textContent: `⏳ Llegas a las ${hora(plan.llega - plan.espera)} y abre a las ${hora(plan.llega)}: esperas ${duracion(plan.espera)}` });
   }
   if (aviso) {
@@ -1035,6 +1036,24 @@ function lineaHorario(v, l, plan = null) {
   }
   const bonito = (h) => h.replace('-', '–');
   return el('small', { className: 'horario', textContent: horas ? `Ese día abre ${horas.map(bonito).join(' y ')}` : `Horario: ${l.horario}` });
+}
+
+/** Si tiene horas fijas (un espectáculo, algo que se mueve): a qué pase se llega y cuánto toca esperar. */
+function lineaPase(v, l, plan = null) {
+  const pases = pasesDe(l.pases);
+  if (!pases) return null;
+  if (!plan || !l.dia) {
+    const cada = /^:(\d\d)$/.exec(l.pases.trim());
+    const texto = !cada ? l.pases : cada[1] === '00' ? 'cada hora en punto' : `cada hora a y ${Number(cada[1])}`;
+    return el('small', { className: 'horario pase', textContent: `🕐 Hora fija: ${texto}` });
+  }
+  if (siguientePase(v, l.dia, l, plan.llega) !== plan.llega) {
+    return el('small', { className: 'horario cerrado', textContent: `⚠ Llegas a las ${hora(plan.llega)} y ese día ya no quedan pases (${l.pases})` });
+  }
+  const llegas = plan.llega - plan.espera - (plan.libre ?? 0);
+  return el('small', { className: 'horario pase', textContent: plan.espera >= 1
+    ? `🕐 A las ${hora(plan.llega)}: llegas sobre las ${hora(llegas)} y esperas ${duracion(plan.espera)}`
+    : `🕐 A las ${hora(plan.llega)}: llegas justo, mejor unos minutos antes` });
 }
 
 const lugarAeropuerto = (a) => (a ? `${a.ciudad || a.nombre} (${a.iata})` : '');
@@ -1798,7 +1817,7 @@ function parada(v, l, i, hermanos, llegada = null, horas = null) {
     el('div', { className: 'ficha' },
       el('div', {},
         el('div', { className: 'nombre-lugar' }, l.dia ? null : casillaOrganizar(l), botonCategoria(l), enlace(l.nombre, enlaceLugar(appMapas(), l, v.destino), 'titulo')),
-        el('small', { textContent: l.direccion }), !l.dia && ['comida', 'cafe'].includes(l.tipo) ? selectorTurno(l) : null, avisoSede(v, l), lineaHorario(v, l, horas), lineaLibre(horas), horas ? botonHoras(l, horas) : null),
+        el('small', { textContent: l.direccion }), !l.dia && ['comida', 'cafe'].includes(l.tipo) ? selectorTurno(l) : null, avisoSede(v, l), lineaHorario(v, l, horas), lineaPase(v, l, horas), lineaLibre(horas), horas ? botonHoras(l, horas) : null),
       l.foto ? miniatura(l, v.destino) : null),
     nota(l.nota, `Nota de ${l.nombre}`, ponerNota),
     el('div', { className: 'fila' },
@@ -1832,7 +1851,18 @@ function avisoSede(v, l) {
 function editarLugar(v, l) {
   const f = $('form-lugar');
   f.reset();
-  const { nombre, tipo, dia, estancia, turno, horario, nota: campoNota, busca } = f.elements;
+  const { nombre, tipo, dia, estancia, turno, horario, pases, nota: campoNota, busca } = f.elements;
+  // Horas fijas: el organizador hace llegar al siguiente pase.
+  pases.value = l.pases ?? '';
+  const explicarPases = () => {
+    const texto = pases.value.trim();
+    const lista = pasesDe(texto);
+    $('lugar-pases-ayuda').textContent = !texto ? 'Para lo que pasa a una hora (un espectáculo, algo que se mueve). «:00» es cada hora en punto.'
+      : !lista ? 'No lo entiendo. Ejemplos: :00 (cada hora en punto) · :00, :30 · 12:00, 18:30'
+        : lista.length >= 24 ? `Cada hora: el plan te hace llegar al siguiente pase.` : `A las ${lista.map(hora).join(', ')}: el plan te hace llegar al siguiente.`;
+  };
+  pases.oninput = explicarPases;
+  explicarPases();
   // El horario, como en OpenStreetMap; debajo, lo que la app entiende para el día elegido.
   horario.value = l.horario ?? '';
   const explicarHorario = () => {
@@ -1944,6 +1974,7 @@ function editarLugar(v, l) {
     if (Number(estancia.value) !== tiempo) l.estancia = Number(estancia.value);
     // Vacío y no sin definir: así no se vuelve a buscar el de OpenStreetMap.
     l.horario = horario.value.trim();
+    l.pases = pasesDe(pases.value) ? pases.value.trim() : '';
     Object.assign(l, videosDe({ videos: leerVideos() }));
     l.nota = campoNota.value.trim();
     const nuevoDia = Number(dia.value);

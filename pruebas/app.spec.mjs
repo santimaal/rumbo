@@ -2004,3 +2004,20 @@ test('al añadir un restaurante marcado para comer, ocupa el sitio de la comida 
   expect(lugares.filter((l) => l.dia === 1).map((l) => l.id)).toEqual(['a', 'm', 'c']);
   expect(lugares.find((l) => l.id === 't').dia).toBe(0);
 });
+
+test('un lugar con hora fija hace llegar al siguiente pase', async ({ page }) => {
+  await sinRed(page);
+  await sembrar(page, [viaje({ fecha: '2027-12-09', lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1, { estancia: 50 }), lugar('b', 'Panteón', 41.8903, 12.4923, 1, { estancia: 15 })] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  const parada = page.locator('.parada', { hasText: 'Panteón' });
+  await parada.getByRole('button', { name: 'Editar Panteón' }).click();
+  const hoja = page.getByRole('dialog', { name: 'Editar lugar' });
+  await hoja.getByLabel('Hora fija').fill('mañana');
+  await expect(hoja).toContainText('No lo entiendo');
+  await hoja.getByLabel('Hora fija').fill(':00');
+  await expect(hoja).toContainText('Cada hora');
+  await hoja.getByRole('button', { name: 'Guardar' }).click();
+  await expect(parada).toContainText(/🕐 A las 10:00: llegas sobre las 09:5\d y esperas \d+ min/);
+  expect((await guardados(page))[0].lugares[1].pases).toBe(':00');
+});
