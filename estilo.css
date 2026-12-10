@@ -265,7 +265,7 @@ textarea { resize: vertical; }
 .destinos span.encima { background: var(--c); color: #fff; }
 /* Con el teclado abierto, la hoja se apoya encima de él y cabe en lo que queda de pantalla. */
 .con-teclado dialog { margin: auto auto var(--teclado); max-height: calc(var(--visible) - 12px); border-radius: 22px 22px 0 0; padding-bottom: 18px; }
-.maplibregl-ctrl-group .centrar-mapa { display: grid; place-items: center; width: 29px; height: 29px; min-height: 0; color: #333; }
+.maplibregl-ctrl-group :is(.centrar-mapa, .donde-estoy) { display: grid; place-items: center; width: 29px; height: 29px; min-height: 0; color: #333; }
 /* La página no se amplía con los dedos ni con doble toque; el mapa sí (MapLibre gestiona sus gestos). */
 html { touch-action: pan-x pan-y; }
 .maplibregl-map { touch-action: none; }
@@ -338,3 +338,6 @@ html { touch-action: pan-x pan-y; }
 .casilla-dia span { flex: 1; }
 .casilla-dia input { width: 22px; height: 22px; margin: 0; accent-color: var(--marca); }
 #elegir-opciones > .fuerte { width: 100%; margin-top: 12px; }
+.yo { width: 18px; height: 18px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 0 #1a73e866, 0 1px 4px #0006; animation: latido 2s infinite; }
+@keyframes latido { 0% { box-shadow: 0 0 0 0 #1a73e866, 0 1px 4px #0006; } 70% { box-shadow: 0 0 0 14px #1a73e800, 0 1px 4px #0006; } 100% { box-shadow: 0 0 0 0 #1a73e800, 0 1px 4px #0006; } }
+@media (prefers-reduced-motion: reduce) { .yo { animation: none; } }

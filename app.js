@@ -2063,6 +2063,57 @@ function puntosEncuadre(v) {
   return puntos.length ? puntos : [...v.lugares, ...v.hoteles];
 }
 
+// ===== Dónde estás, en el mapa del viaje
+// Con el permiso de ubicación dado, un punto azul sigue tu posición sin mover el encuadre; el botón de la ubicación
+// lo pide la primera vez y centra el mapa en ti. En segundo plano se deja de seguir, para no gastar batería.
+let posicion = null;
+let seguimiento = null;
+let quiereSeguir = false;
+let marcadorYo = null;
+let centrarAlLlegar = false;
+
+function pintarPosicion() {
+  if (!mapa || !posicion) return;
+  if (!marcadorYo || marcadorYo.mapa !== mapa) {
+    marcadorYo?.remove();
+    marcadorYo = new maplibregl.Marker({ element: el('div', { className: 'yo', title: 'Estás aquí' }) }).setLngLat([posicion.lon, posicion.lat]).addTo(mapa);
+    marcadorYo.mapa = mapa;
+  } else marcadorYo.setLngLat([posicion.lon, posicion.lat]);
+  if (centrarAlLlegar) {
+    centrarAlLlegar = false;
+    mapa.easeTo({ center: [posicion.lon, posicion.lat], zoom: Math.max(mapa.getZoom(), 15) });
+  }
+}
+
+function seguirPosicion() {
+  quiereSeguir = true;
+  if (seguimiento !== null || !navigator.geolocation) return;
+  seguimiento = navigator.geolocation.watchPosition((p) => {
+    posicion = { lat: p.coords.latitude, lon: p.coords.longitude };
+    pintarPosicion();
+  }, (error) => {
+    navigator.geolocation.clearWatch(seguimiento);
+    seguimiento = null;
+    if (centrarAlLlegar) {
+      centrarAlLlegar = false;
+      avisar(error.code === error.PERMISSION_DENIED
+        ? 'Rumbo no tiene permiso para ver tu ubicación. Actívalo en los ajustes del móvil.'
+        : 'No se pudo saber dónde estás. Prueba otra vez en un momento.');
+    }
+    if (error.code === error.PERMISSION_DENIED) quiereSeguir = false;
+  }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+}
+
+addEventListener('visibilitychange', () => {
+  if (document.hidden && seguimiento !== null) {
+    navigator.geolocation.clearWatch(seguimiento);
+    seguimiento = null;
+  } else if (!document.hidden && quiereSeguir) seguirPosicion();
+});
+
+// Si ya se dio permiso otra vez, el punto sale solo; si no, hasta tocar el botón no se pregunta nada.
+navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') seguirPosicion(); }).catch(() => {});
+
 async function pintarMapa(div, v) {
   let limites;
   try {
@@ -2086,7 +2137,17 @@ async function pintarMapa(div, v) {
     innerHTML: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
     onclick: () => este.fitBounds(limites, { padding: 40, maxZoom: 15 }),
   });
-  este.addControl({ onAdd: () => el('div', { className: 'maplibregl-ctrl maplibregl-ctrl-group' }, centrar), onRemove: () => {} }, 'top-left');
+  const dondeEstoy = el('button', {
+    type: 'button', className: 'donde-estoy', ariaLabel: 'Dónde estoy', title: 'Dónde estoy',
+    innerHTML: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M21 3 3 10.5l7.5 3L13.5 21Z"/></svg>',
+    onclick: () => {
+      centrarAlLlegar = true;
+      if (posicion) pintarPosicion();
+      seguirPosicion();
+    },
+  });
+  este.addControl({ onAdd: () => el('div', { className: 'maplibregl-ctrl maplibregl-ctrl-group' }, centrar, dondeEstoy), onRemove: () => {} }, 'top-left');
+  pintarPosicion();
   const porDia = Array.from({ length: v.dias + 1 }, (_, dia) => (v.ocultos.includes(dia) ? [] : v.lugares.filter((l) => l.dia === dia)));
   porDia.forEach((lugares, dia) => lugares.forEach((l, i) => {
     if (filtro && l.tipo !== filtro) return;

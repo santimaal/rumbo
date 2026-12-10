@@ -2,6 +2,12 @@
 // La primera versión de la lista es la actual: tiene que coincidir con la caché de sw.js.
 export const NOVEDADES = [
   {
+    version: 46,
+    cosas: [
+      '📍 El mapa del viaje enseña dónde estás con un punto azul que se mueve contigo. Con el botón de la flecha (junto a los del mapa) se centra en ti; la primera vez pide permiso de ubicación.',
+    ],
+  },
+  {
     version: 45,
     cosas: [
       '🔎 Buscador en cada viaje: escribe y salen los lugares que encajan (por nombre, dirección o nota) con el día en que están, también los de días ocultos. Al tocar uno te lleva a él.',

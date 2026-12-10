@@ -1282,7 +1282,7 @@ test('a quien estrena la app no se le enseñan novedades', async ({ page }) => {
 test('el último día dice cuándo salir hacia el aeropuerto y el hotel enseña su check-in', async ({ page }) => {
   await sinRed(page);
   await sembrar(page, [viaje({
-    nombre: 'Praga', destino: 'Praga, Chequia', pais: 'CZ', zona: { lat: 50.0875, lon: 14.4213, radio: 15 }, dias: 3, fecha: '2026-12-10',
+    nombre: 'Praga', destino: 'Praga, Chequia', pais: 'CZ', zona: { lat: 50.0875, lon: 14.4213, radio: 15 }, dias: 3, fecha: '2027-12-09',
     hoteles: [{ nombre: 'Bílá Labuť', lat: 50.0905, lon: 14.4290, desde: 1, checkin: '14:00', checkout: '12:00', notas: 'Consigna de equipaje' }],
     vuelta: { numero: 'IB1', salida: '06:40', desde: { iata: 'PRG', nombre: 'Václav Havel', ciudad: 'Praga', lat: 50.1008, lon: 14.26 } },
     lugares: [lugar('a', 'Karlův most', 50.0865, 14.4114, 1), lugar('b', 'Petřín', 50.0833, 14.3950, 2), lugar('c', 'Klementinum', 50.0864, 14.4161, 3)],
@@ -1737,6 +1737,85 @@ test('el buscador del viaje encuentra un lugar aunque su día esté oculto y lle
   await expect(page.getByLabel('Buscar en el viaje')).toHaveValue('');
 });
 
+// MapLibre de mentira para las pruebas que miran el mapa: los marcadores se pintan dentro del mapa y lo demás no hace nada.
+async function mapaFalso(page) {
+  await page.addInitScript(() => {
+    const nada = (base) => new Proxy(base, { get: (t, k) => (k in t ? t[k] : () => nada({})) });
+    window.centroMapa = null;
+    window.maplibregl = {
+      Map: function Map(o) {
+        return nada({ c: o.container, addControl(ctl) { this.c.append(ctl.onAdd?.(this) ?? ''); return this; },
+          remove() { this.c.replaceChildren(); }, getZoom: () => 12, easeTo(x) { window.centroMapa = x.center; } });
+      },
+      Marker: function Marker(o = {}) {
+        const e = o.element ?? document.createElement('div');
+        return nada({ setLngLat(p) { e.dataset.pos = p.join(','); return this; }, setPopup() { return this; },
+          addTo(m) { m.c.append(e); return this; }, remove() { e.remove(); } });
+      },
+      LngLatBounds: function LngLatBounds() { return nada({ extend() { return this; } }); },
+      NavigationControl: function NavigationControl() { return { onAdd: () => document.createElement('div') }; },
+      Popup: function Popup() { return nada({ setDOMContent() { return this; } }); },
+    };
+  });
+  await page.route('https://tiles.openfreemap.org/**', (route) => route.fulfill({ json: { version: 8, sources: {}, layers: [] } }));
+}
+
+test('con permiso de ubicación, el mapa enseña dónde estás y el botón centra en ti', async ({ page, context }) => {
+  await sinRed(page);
+  await mapaFalso(page);
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 41.8955, longitude: 12.4823 });
+  await sembrar(page, [viaje({ lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('b', 'Panteón', 41.8986, 12.4769, 2)] })]);
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  // Con el permiso ya dado, el punto sale solo y el mapa no se mueve.
+  const yo = page.locator('#mapa .yo');
+  await expect(yo).toHaveAttribute('data-pos', '12.4823,41.8955');
+  expect(await page.evaluate(() => window.centroMapa)).toBeNull();
+  await page.getByRole('button', { name: 'Dónde estoy' }).click();
+  await expect.poll(() => page.evaluate(() => window.centroMapa)).toEqual([12.4823, 41.8955]);
+  // Al repintar el viaje (filtrar por categoría), el punto sigue en el mapa nuevo.
+  await page.getByRole('button', { name: /Monumentos|Otros/ }).first().click();
+  await expect(yo).toHaveCount(1);
+});
+
+test('el punto de dónde estás se mueve contigo', async ({ page }) => {
+  await sinRed(page);
+  await mapaFalso(page);
+  await sembrar(page, [viaje({ lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('b', 'Panteón', 41.8986, 12.4769, 1)] })]);
+  await page.addInitScript(() => {
+    navigator.geolocation.watchPosition = (bien) => { window.moverme = (lat, lon) => bien({ coords: { latitude: lat, longitude: lon } }); return 1; };
+    navigator.geolocation.clearWatch = () => {};
+  });
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  await page.getByRole('button', { name: 'Dónde estoy' }).click();
+  await page.evaluate(() => window.moverme(41.8955, 12.4823));
+  const yo = page.locator('#mapa .yo');
+  await expect(yo).toHaveAttribute('data-pos', '12.4823,41.8955');
+  await page.evaluate(() => window.moverme(41.9, 12.48));
+  await expect(yo).toHaveAttribute('data-pos', '12.48,41.9');
+  await expect(yo).toHaveCount(1);
+});
+
+test('sin permiso de ubicación no se pregunta nada hasta tocar el botón', async ({ page }) => {
+  await sinRed(page);
+  await mapaFalso(page);
+  await sembrar(page, [viaje({ lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 1), lugar('b', 'Panteón', 41.8986, 12.4769, 1)] })]);
+  await page.addInitScript(() => {
+    window.preguntas = 0;
+    navigator.geolocation.watchPosition = (_bien, mal) => { window.preguntas++; setTimeout(() => mal({ code: 1, PERMISSION_DENIED: 1 })); return 1; };
+    navigator.geolocation.clearWatch = () => {};
+  });
+  await page.goto('/');
+  await page.getByText('Roma', { exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Dónde estoy' })).toBeVisible();
+  expect(await page.evaluate(() => window.preguntas)).toBe(0);
+  await page.getByRole('button', { name: 'Dónde estoy' }).click();
+  await expect(page.locator('#aviso')).toContainText('no tiene permiso para ver tu ubicación');
+  expect(await page.evaluate(() => window.preguntas)).toBe(1);
+});
+
 test('los cambios de los demás se guardan 30 días y cada uno lleva a lo cambiado', async ({ page }) => {
   await sinRed(page);
   const hace = (min) => new Date(Date.now() - min * 60000).toISOString();
@@ -1834,14 +1913,15 @@ test('organizar puede añadir solo los marcados sin día, sin tocar el orden del
 
 test('el horario de un lugar se puede poner a mano y la app dice cómo lo entiende', async ({ page }) => {
   await sinRed(page);
-  await sembrar(page, [viaje({ fecha: '2026-12-10', dias: 3, lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 3, { horario: '' })] })]);
+  // Una fecha que no sea hoy: durante el viaje solo se enseña el día de hoy.
+  await sembrar(page, [viaje({ fecha: '2027-12-09', dias: 3, lugares: [lugar('a', 'Coliseo', 41.8902, 12.4922, 3, { horario: '' })] })]);
   await page.goto('/');
   await page.getByText('Roma', { exact: true }).click();
   await page.getByRole('button', { name: 'Editar Coliseo' }).click();
   const hoja = page.getByRole('dialog', { name: 'Editar lugar' });
   const campo = hoja.getByRole('textbox', { name: /^Horario/ });
   await campo.fill('Mo-Fr 09:00-20:00; Sa 10:00-18:00');
-  // El día 3 es sábado 12 de diciembre.
+  // El día 3 es sábado 11 de diciembre.
   await expect(hoja.locator('#lugar-horario-ayuda')).toHaveText('Ese día abre 10:00–18:00.');
   await campo.fill('Mo-Fr 09:00-20:00');
   await expect(hoja.locator('#lugar-horario-ayuda')).toHaveText('Ese día está cerrado.');
